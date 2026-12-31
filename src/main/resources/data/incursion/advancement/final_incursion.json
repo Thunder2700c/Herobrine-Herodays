@@ -9,7 +9,7 @@
     "description": {
       "text": "Survive Herobrine's Final Breath and witness the sky fracture."
     },
-    "background": "minecraft:gui/advancements/backgrounds/obsidian",
+    "background": "minecraft:gui/advancements/backgrounds/end",
     "frame": "challenge",
     "show_toast": true,
     "announce_to_chat": true,

@@ -12,8 +12,8 @@ import com.incursion.registry.ModRegistry;
 import com.incursion.state.IncursionPhase;
 import com.incursion.state.IncursionWorldState;
 import com.incursion.story.CutsceneDirector;
-import com.mojang.brigadier.arguments.BoolArgumentType;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
+import net.minecraft.commands.arguments.BooleanArgument;
+import net.minecraft.commands.arguments.IntegerArgument;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.commands.Commands;
@@ -33,11 +33,11 @@ public final class IncursionCommands {
             dispatcher.register(Commands.literal("incursion")
                 .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
                 .then(Commands.literal("phase")
-                    .then(Commands.argument("index", IntegerArgumentType.integer(0, 5))
+                    .then(Commands.argument("index", IntegerArgument.integer(0, 5))
                         .executes(ctx -> {
                             ServerPlayer sp = ctx.getSource().getPlayerOrException();
                             MinecraftServer server = ctx.getSource().getServer();
-                            int idx = IntegerArgumentType.getInteger(ctx, "index");
+                            int idx = IntegerArgument.getInteger(ctx, "index");
                             IncursionPhase phase = IncursionPhase.byIndex(idx);
                             jumpToPhase(server, sp, phase);
                             ctx.getSource().sendSuccess(() -> Component.literal("§b[incursion] Phase set to §f" + phase.name()), true);
@@ -87,9 +87,9 @@ public final class IncursionCommands {
                         return 1;
                     }))
                 .then(Commands.literal("story_lock")
-                    .then(Commands.argument("enabled", BoolArgumentType.bool())
+                    .then(Commands.argument("enabled", BooleanArgument.bool())
                         .executes(ctx -> {
-                            boolean enabled = BoolArgumentType.getBool(ctx, "enabled");
+                            boolean enabled = BooleanArgument.getBool(ctx, "enabled");
                             MinecraftServer server = ctx.getSource().getServer();
                             IncursionWorldState.get(server.overworld()).setStoryLocked(enabled);
                             var mode = enabled ? net.minecraft.world.level.GameType.ADVENTURE : net.minecraft.world.level.GameType.SURVIVAL;
