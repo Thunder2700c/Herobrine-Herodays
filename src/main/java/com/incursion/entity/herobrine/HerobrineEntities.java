@@ -137,49 +137,79 @@ public final class HerobrineEntities {
         }
     }
 
-    /** Stage 2 Variant #1 — Warlord seismic waves */
+    /** Stage 2 Variant #1 — Doctor Doom / Baron of Ash (telegraphed seismic wave!) */
     public static class DreadBrineEntity extends AbstractHerobrineEntity {
+        private int seismicWindup = 0;
+
         public DreadBrineEntity(EntityType<? extends DreadBrineEntity> type, Level level) {
             super(type, level);
             this.setPersistenceRequired();
         }
 
         @Override
-        protected int performSpecialSkill(ServerLevel level, LivingEntity target) {
-            for (int r = 1; r <= 7; r++) {
-                for (int a = 0; a < 12; a++) {
-                    double ang = (Math.PI * 2.0 * a) / 12.0;
-                    level.sendParticles(ParticleTypes.CRIT, getX() + Math.cos(ang) * r, getY() + 0.3, getZ() + Math.sin(ang) * r, 1, 0, 0.05, 0, 0.02);
+        public void tick() {
+            super.tick();
+            if (seismicWindup > 0 && level() instanceof ServerLevel sl) {
+                seismicWindup--;
+                double r = 7.5 * (1.0 - seismicWindup / 20.0);
+                for (int a = 0; a < 16; a++) {
+                    double ang = (Math.PI * 2.0 * a) / 16.0;
+                    sl.sendParticles(ParticleTypes.FLAME, getX() + Math.cos(ang) * r, getY() + 0.25, getZ() + Math.sin(ang) * r, 1, 0, 0.02, 0, 0.01);
+                }
+                if (seismicWindup == 0) {
+                    for (LivingEntity foe : sl.getEntitiesOfClass(LivingEntity.class, getBoundingBox().inflate(7.8), e -> !(e instanceof AbstractHerobrineEntity))) {
+                        foe.hurtServer(sl, this.damageSources().mobAttack(this), 11.0f);
+                        foe.knockback(1.3, getX() - foe.getX(), getZ() - foe.getZ(), this.damageSources().mobAttack(this), 0.0f);
+                    }
+                    sl.sendParticles(ParticleTypes.EXPLOSION, getX(), getY() + 0.5, getZ(), 4, 1.5, 0.3, 1.5, 0.04);
+                    sl.playSound(null, blockPosition(), SoundEvents.GENERIC_EXPLODE.value(), SoundSource.HOSTILE, 1.2f, 0.6f);
                 }
             }
-            for (LivingEntity foe : level.getEntitiesOfClass(LivingEntity.class, getBoundingBox().inflate(7.5), e -> !(e instanceof AbstractHerobrineEntity))) {
-                foe.hurtServer(level, this.damageSources().mobAttack(this), 9.0f);
-                foe.knockback(1.2, getX() - foe.getX(), getZ() - foe.getZ(), this.damageSources().mobAttack(this), 0.0f);
-            }
-            level.playSound(null, blockPosition(), SoundEvents.GENERIC_EXPLODE.value(), SoundSource.HOSTILE, 1.0f, 0.6f);
-            return 90;
+        }
+
+        @Override
+        protected int performSpecialSkill(ServerLevel level, LivingEntity target) {
+            // 1.0s Souls-like telegraph windup before seismic slam!
+            seismicWindup = 20;
+            level.playSound(null, blockPosition(), SoundEvents.WARDEN_SONIC_CHARGE, SoundSource.HOSTILE, 1.0f, 0.7f);
+            return 95;
         }
     }
 
-    /** Stage 2 Variant #2 — Radial lightning & slow zones */
+    /** Stage 2 Variant #2 — Glitch Entity / Weaver of Stasis (telegraphed radial lightning!) */
     public static class ChronoBrineEntity extends AbstractHerobrineEntity {
+        private int pulseWindup = 0;
+
         public ChronoBrineEntity(EntityType<? extends ChronoBrineEntity> type, Level level) {
             super(type, level);
             this.setPersistenceRequired();
         }
 
         @Override
+        public void tick() {
+            super.tick();
+            if (pulseWindup > 0 && level() instanceof ServerLevel sl) {
+                pulseWindup--;
+                double r = 9.0 * (pulseWindup / 20.0);
+                for (int a = 0; a < 18; a++) {
+                    double ang = (Math.PI * 2.0 * a) / 18.0;
+                    sl.sendParticles(ParticleTypes.SOUL_FIRE_FLAME, getX() + Math.cos(ang) * r, getY() + 0.4, getZ() + Math.sin(ang) * r, 1, 0, 0.03, 0, 0.01);
+                }
+                if (pulseWindup == 0) {
+                    for (LivingEntity foe : sl.getEntitiesOfClass(LivingEntity.class, getBoundingBox().inflate(9.2), e -> !(e instanceof AbstractHerobrineEntity))) {
+                        foe.addEffect(new MobEffectInstance(MobEffects.SLOWNESS, 90, 1));
+                        foe.hurtServer(sl, this.damageSources().magic(), 8.5f);
+                    }
+                    sl.playSound(null, blockPosition(), SoundEvents.LIGHTNING_BOLT_THUNDER, SoundSource.HOSTILE, 0.9f, 1.5f);
+                }
+            }
+        }
+
+        @Override
         protected int performSpecialSkill(ServerLevel level, LivingEntity target) {
-            for (int a = 0; a < 16; a++) {
-                double ang = (Math.PI * 2.0 * a) / 16.0;
-                level.sendParticles(ParticleTypes.SOUL_FIRE_FLAME, getX() + Math.cos(ang) * 6.0, getY() + 0.6, getZ() + Math.sin(ang) * 6.0, 2, 0.1, 0.2, 0.1, 0.02);
-            }
-            for (LivingEntity foe : level.getEntitiesOfClass(LivingEntity.class, getBoundingBox().inflate(9.0), e -> !(e instanceof AbstractHerobrineEntity))) {
-                foe.addEffect(new MobEffectInstance(MobEffects.SLOWNESS, 90, 1));
-                foe.hurtServer(level, this.damageSources().magic(), 7.0f);
-            }
-            level.playSound(null, blockPosition(), SoundEvents.LIGHTNING_BOLT_THUNDER, SoundSource.HOSTILE, 0.7f, 1.6f);
-            return 100;
+            pulseWindup = 20;
+            level.playSound(null, blockPosition(), SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.HOSTILE, 1.0f, 1.4f);
+            return 105;
         }
     }
 

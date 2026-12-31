@@ -193,6 +193,13 @@ public final class ModRegistry {
         FabricDefaultAttributeRegistry.register(GLITCH_WATCHER, AbstractHerobrineEntity.createHerobrineAttributes(28.0, 0.30, 5.0, 2.0));
         FabricDefaultAttributeRegistry.register(RIFT_JUGGERNAUT, AbstractHerobrineEntity.createHerobrineAttributes(65.0, 0.24, 7.5, 8.0));
 
+        // Custom ChunkGenerator codec for Battleworld / Convergence Rift
+        Registry.register(
+            BuiltInRegistries.CHUNK_GENERATOR,
+            id("battleworld"),
+            com.incursion.dimension.BattleworldChunkGenerator.CODEC
+        );
+
         // Creative Tab
         ResourceKey<CreativeModeTab> tabKey = ResourceKey.create(Registries.CREATIVE_MODE_TAB, id("main"));
         INCURSION_TAB = Registry.register(

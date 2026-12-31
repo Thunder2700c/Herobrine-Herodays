@@ -1,0 +1,28 @@
+{
+  "parent": "incursion:final_incursion",
+  "display": {
+    "icon": {
+      "id": "incursion:tactical_relay"
+    },
+    "title": {
+      "text": "Issue #3: Time Runs Out"
+    },
+    "description": {
+      "text": "Forge a truce with Earth-B inside the colliding Battleworld."
+    },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "forged_truce": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "requirements": [
+    [
+      "forged_truce"
+    ]
+  ]
+}

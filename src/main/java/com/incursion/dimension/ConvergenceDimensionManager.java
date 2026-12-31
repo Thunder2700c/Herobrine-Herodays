@@ -17,7 +17,6 @@ import net.minecraft.world.phys.Vec3;
 import xyz.nucleoid.fantasy.Fantasy;
 import xyz.nucleoid.fantasy.RuntimeLevelConfig;
 import xyz.nucleoid.fantasy.RuntimeLevelHandle;
-import xyz.nucleoid.fantasy.util.VoidChunkGenerator;
 
 public final class ConvergenceDimensionManager {
     public static final Identifier CONVERGENCE_ID = Identifier.fromNamespaceAndPath("incursion", "convergence_rift");
@@ -42,7 +41,7 @@ public final class ConvergenceDimensionManager {
         Fantasy fantasy = Fantasy.get(server);
         RuntimeLevelConfig config = new RuntimeLevelConfig()
             .setDimensionType(CONVERGENCE_DIM_TYPE)
-            .setGenerator(new VoidChunkGenerator(server))
+            .setGenerator(new BattleworldChunkGenerator(server))
             .setDifficulty(Difficulty.HARD)
             .setShouldTickTime(false)
             .setGameRule(GameRules.MOB_GRIEFING, false)
