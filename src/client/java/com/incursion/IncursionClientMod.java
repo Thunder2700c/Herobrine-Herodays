@@ -4,12 +4,17 @@ import com.geckolib.animatable.GeoAnimatable;
 import com.incursion.client.IncursionClientState;
 import com.incursion.client.hud.IncursionHudOverlay;
 import com.incursion.client.render.IncursionBipedRenderer;
+import com.incursion.client.screen.SanctuaryScreen;
 import com.incursion.client.screen.SquadCommandScreen;
 import com.incursion.network.IncursionPackets;
 import com.incursion.registry.ModRegistry;
+import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.core.registries.BuiltInClientRegistries;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.NoopRenderer;
@@ -43,12 +48,26 @@ public class IncursionClientMod implements ClientModInitializer {
         registerRenderer(ModRegistry.GLITCH_WATCHER, "glitch_watcher", "biped", 0.98f);
         registerRenderer(ModRegistry.RIFT_JUGGERNAUT, "rift_juggernaut", "heavy_biped", 1.15f);
 
-        // Custom projectiles (particle-rendered rift core)
-        Registry.register(
-            BuiltInClientRegistries.ENTITY_RENDERER,
-            BuiltInRegistries.ENTITY_TYPE.getKey(ModRegistry.RIFT_BOLT),
-            (EntityRendererProvider<?>) NoopRenderer::new
+        // Custom projectiles & ability entities (particle/telegraph-rendered)
+        registerNoop(ModRegistry.RIFT_BOLT);
+        registerNoop(ModRegistry.RICOCHET_SHIELD);
+        registerNoop(ModRegistry.HOMING_MISSILE);
+        registerNoop(ModRegistry.CHAOS_ORB);
+        registerNoop(ModRegistry.RUNE_RING);
+        registerNoop(ModRegistry.ORBITAL_BEAM);
+
+        // Souls-like Dodge-Roll / Rift-Dash keybind [V]
+        KeyMapping dodgeKey = KeyMappingHelper.registerKeyMapping(
+            new KeyMapping("key.incursion.dodge", InputConstants.KEY_V, KeyMapping.Category.MOVEMENT)
         );
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            while (dodgeKey.consumeClick()) {
+                if (client.player != null && client.gui.screen() == null) {
+                    var look = client.player.getLookAngle();
+                    ClientPlayNetworking.send(new IncursionPackets.DodgeRollPayload((float) look.x, (float) look.z));
+                }
+            }
+        });
 
         // Networking
         ClientPlayNetworking.registerGlobalReceiver(IncursionPackets.AtmospherePayload.TYPE, (payload, ctx) ->
@@ -60,6 +79,12 @@ public class IncursionClientMod implements ClientModInitializer {
         ClientPlayNetworking.registerGlobalReceiver(IncursionPackets.ComicCaptionPayload.TYPE, (payload, ctx) ->
             ctx.client().execute(() -> IncursionClientState.showComicCaption(payload))
         );
+        ClientPlayNetworking.registerGlobalReceiver(IncursionPackets.BossBannerPayload.TYPE, (payload, ctx) ->
+            ctx.client().execute(() -> IncursionClientState.showBossBanner(payload))
+        );
+        ClientPlayNetworking.registerGlobalReceiver(IncursionPackets.OpenSanctuaryPayload.TYPE, (payload, ctx) ->
+            ctx.client().execute(() -> ctx.client().gui.setScreen(new SanctuaryScreen(payload)))
+        );
         ClientPlayNetworking.registerGlobalReceiver(IncursionPackets.HudStatePayload.TYPE, (payload, ctx) ->
             ctx.client().execute(() -> IncursionClientState.updateHud(payload))
         );
@@ -69,6 +94,14 @@ public class IncursionClientMod implements ClientModInitializer {
 
         // HUD overlay (compact squad pips + Team-Up bar + comic narration panel)
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(IncursionMod.MOD_ID, "hud"), new IncursionHudOverlay());
+    }
+
+    private static <T extends net.minecraft.world.entity.Entity> void registerNoop(EntityType<T> type) {
+        Registry.register(
+            BuiltInClientRegistries.ENTITY_RENDERER,
+            BuiltInRegistries.ENTITY_TYPE.getKey(type),
+            (EntityRendererProvider<?>) NoopRenderer::new
+        );
     }
 
     private static <T extends LivingEntity & GeoAnimatable> void registerRenderer(EntityType<T> type, String texture, String model, float scale) {

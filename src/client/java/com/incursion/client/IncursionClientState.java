@@ -20,6 +20,18 @@ public final class IncursionClientState {
     public static int captionTicks = 0;
     public static int captionMaxTicks = 1;
 
+    // Dark Souls-style Boss Title Banner
+    public static String bannerTitle = "";
+    public static String bannerSubtitle = "";
+    public static int bannerColorRgb = 0xFFD24D;
+    public static int bannerTicks = 0;
+    public static int bannerMaxTicks = 1;
+
+    // Souls-like RPG state
+    public static int essence = 0;
+    public static float stamina = 100f;
+    public static float maxStamina = 100f;
+
     public static int phaseIndex = 0;
     public static String objectiveText = "";
     public static int recruitedMask = 0;
@@ -57,6 +69,14 @@ public final class IncursionClientState {
         captionTicks = captionMaxTicks;
     }
 
+    public static void showBossBanner(IncursionPackets.BossBannerPayload payload) {
+        bannerTitle = payload.title();
+        bannerSubtitle = payload.subtitle();
+        bannerColorRgb = payload.colorRgb() & 0xFFFFFF;
+        bannerMaxTicks = Math.max(30, payload.durationTicks());
+        bannerTicks = bannerMaxTicks;
+    }
+
     public static void updateHud(IncursionPackets.HudStatePayload payload) {
         phaseIndex = payload.phaseIndex();
         objectiveText = payload.objectiveText();
@@ -64,6 +84,9 @@ public final class IncursionClientState {
         armyRemaining = payload.armyRemaining();
         teamUpCharge = payload.teamUpCharge();
         stabilizerProgress = payload.stabilizerProgress();
+        essence = payload.essence();
+        stamina = payload.stamina();
+        maxStamina = Math.max(1f, payload.maxStamina());
         heroes = new ArrayList<>(payload.heroes());
     }
 
@@ -83,6 +106,9 @@ public final class IncursionClientState {
         }
         if (captionTicks > 0) {
             captionTicks--;
+        }
+        if (bannerTicks > 0) {
+            bannerTicks--;
         }
     }
 }

@@ -7,6 +7,10 @@
   "item.incursion.coalition_horn": "Coalition Horn",
 
   "block.incursion.incursion_anchor": "Incursion Rift Anchor",
+  "block.incursion.stasis_lock": "Stasis Lock Crystal",
+  "block.incursion.arc_relay": "Arc Relay Pylon",
+
+  "key.incursion.dodge": "Dodge-Roll / Rift-Dash",
 
   "entity.incursion.herobrine_prime": "Prime Herobrine",
   "entity.incursion.variant_dread_brine": "Dread-Brine",
@@ -24,5 +28,11 @@
   "entity.incursion.hero_iron_sovereign": "Iron Sovereign",
   "entity.incursion.hero_crimson_weaver": "Crimson Weaver",
   "entity.incursion.hero_volt_reaper": "Volt Reaper",
-  "entity.incursion.hero_obsidian_colossus": "Obsidian Colossus"
+  "entity.incursion.hero_obsidian_colossus": "Obsidian Colossus",
+  "entity.incursion.rift_bolt": "Rift Bolt",
+  "entity.incursion.ricochet_shield": "Kinetic Shield",
+  "entity.incursion.homing_missile": "Micro-Missile",
+  "entity.incursion.chaos_orb": "Chaos Orb",
+  "entity.incursion.rune_ring": "Astral Rune Ring",
+  "entity.incursion.orbital_beam": "Orbital Strike"
 }

@@ -2,7 +2,8 @@ package com.incursion.entity.heroes;
 
 import com.incursion.entity.base.AbstractHeroEntity;
 import com.incursion.entity.base.HeroFaction;
-import java.util.List;
+import com.incursion.entity.projectile.HeroAbilityEntities;
+import com.incursion.registry.ModRegistry;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
@@ -42,21 +43,18 @@ public final class EarthPrimeHeroes {
 
         @Override
         protected int performSignatureAbility(ServerLevel level, LivingEntity target) {
-            // Ricocheting kinetic shield pulse + allied Resistance/Absorption aura
-            List<LivingEntity> hits = level.getEntitiesOfClass(LivingEntity.class, target.getBoundingBox().inflate(7.0), this::isHostileTo);
-            int bounces = Math.min(3, hits.size());
-            for (int i = 0; i < bounces; i++) {
-                LivingEntity hit = hits.get(i);
-                dealHeroDamage(level, hit, 9.0f);
-                hit.knockback(0.6, getX() - hit.getX(), getZ() - hit.getZ(), this.damageSources().mobAttack(this), 0.0f);
-                level.sendParticles(ParticleTypes.ELECTRIC_SPARK, hit.getX(), hit.getY() + 1.0, hit.getZ(), 10, 0.2, 0.2, 0.2, 0.08);
-            }
+            // Real bouncing kinetic shield projectile entity + allied Resistance/Absorption aura
+            var shield = new HeroAbilityEntities.RicochetShieldEntity(ModRegistry.RICOCHET_SHIELD, level, this, 9.5f);
+            Vec3 dir = target.position().add(0, target.getBbHeight() * 0.5, 0).subtract(getX(), getEyeY() - 0.2, getZ()).normalize();
+            shield.shoot(dir.x, dir.y, dir.z, 1.25f, 0.5f);
+            level.addFreshEntity(shield);
+
             for (LivingEntity ally : level.getEntitiesOfClass(LivingEntity.class, getBoundingBox().inflate(12.0), e -> isFriendlyTo(e) || e instanceof Player)) {
                 ally.addEffect(new MobEffectInstance(MobEffects.RESISTANCE, 100, 0, false, true));
                 ally.addEffect(new MobEffectInstance(MobEffects.ABSORPTION, 100, 0, false, true));
             }
             level.playSound(null, blockPosition(), SoundEvents.SHIELD_BLOCK.value(), SoundSource.NEUTRAL, 1.0f, 1.4f);
-            return 90;
+            return 85;
         }
     }
 
@@ -93,19 +91,15 @@ public final class EarthPrimeHeroes {
 
         @Override
         protected int performSignatureAbility(ServerLevel level, LivingEntity target) {
-            // Repulsor beam + homing micro-missile burst
-            Vec3 from = position().add(0, 1.4, 0);
-            Vec3 to = target.position().add(0, target.getBbHeight() * 0.6, 0);
-            Vec3 diff = to.subtract(from);
-            int steps = Math.max(8, Math.min(24, (int) (diff.length() * 1.5)));
-            for (int i = 1; i <= steps; i++) {
-                double t = i / (double) steps;
-                level.sendParticles(ParticleTypes.FLAME, from.x + diff.x * t, from.y + diff.y * t, from.z + diff.z * t, 1, 0.04, 0.04, 0.04, 0.01);
+            // Real curving Homing Micro-Missiles!
+            Vec3 base = target.position().add(0, target.getBbHeight() * 0.5, 0).subtract(getX(), getEyeY() - 0.1, getZ()).normalize();
+            for (int i = -1; i <= 1; i += 2) {
+                var missile = new HeroAbilityEntities.HomingMissileEntity(ModRegistry.HOMING_MISSILE, level, this, target, 7.5f);
+                missile.shoot(base.x + i * 0.25, base.y + 0.18, base.z - i * 0.25, 0.9f, 1.0f);
+                level.addFreshEntity(missile);
             }
-            dealHeroDamage(level, target, 12.0f);
-            level.sendParticles(ParticleTypes.EXPLOSION, to.x, to.y, to.z, 2, 0.3, 0.3, 0.3, 0.02);
-            level.playSound(null, blockPosition(), SoundEvents.GENERIC_EXPLODE.value(), SoundSource.NEUTRAL, 0.7f, 1.6f);
-            return 55;
+            level.playSound(null, blockPosition(), SoundEvents.GENERIC_EXPLODE.value(), SoundSource.NEUTRAL, 0.55f, 1.8f);
+            return 60;
         }
     }
 
@@ -137,21 +131,11 @@ public final class EarthPrimeHeroes {
 
         @Override
         protected int performSignatureAbility(ServerLevel level, LivingEntity target) {
-            // Golden rune ring rooting enemies & pulsing heal to allies
-            for (int a = 0; a < 18; a++) {
-                double ang = (Math.PI * 2.0 * a) / 18.0;
-                level.sendParticles(ParticleTypes.END_ROD, target.getX() + Math.cos(ang) * 3.5, target.getY() + 0.25, target.getZ() + Math.sin(ang) * 3.5, 1, 0.02, 0.02, 0.02, 0.0);
-            }
-            for (LivingEntity foe : level.getEntitiesOfClass(LivingEntity.class, target.getBoundingBox().inflate(4.0), this::isHostileTo)) {
-                foe.addEffect(new MobEffectInstance(MobEffects.SLOWNESS, 70, 3));
-                dealHeroDamage(level, foe, 6.0f);
-            }
-            for (LivingEntity ally : level.getEntitiesOfClass(LivingEntity.class, getBoundingBox().inflate(14.0), e -> isFriendlyTo(e) || e instanceof Player)) {
-                ally.heal(5.0f);
-                level.sendParticles(ParticleTypes.HAPPY_VILLAGER, ally.getX(), ally.getY() + 1.0, ally.getZ(), 4, 0.3, 0.4, 0.3, 0.02);
-            }
+            // Persistent golden RuneRingEntity (roots foes, heals allies, deflects RiftBolts!)
+            var ring = new HeroAbilityEntities.RuneRingEntity(ModRegistry.RUNE_RING, level, this, target.getX(), target.getY(), target.getZ());
+            level.addFreshEntity(ring);
             level.playSound(null, blockPosition(), SoundEvents.BEACON_ACTIVATE, SoundSource.NEUTRAL, 0.7f, 1.5f);
-            return 100;
+            return 115;
         }
     }
 
@@ -178,7 +162,7 @@ public final class EarthPrimeHeroes {
 
         @Override
         protected int performSignatureAbility(ServerLevel level, LivingEntity target) {
-            // Leap-slam AoE launching nearby foes airborne
+            // Leap-slam AoE with Souls-style warning puff + airborne launch
             Vec3 lunge = target.position().subtract(position()).normalize();
             this.setDeltaMovement(lunge.x * 0.9, 0.42, lunge.z * 0.9);
             level.sendParticles(ParticleTypes.EXPLOSION, getX(), getY() + 0.5, getZ(), 2, 0.6, 0.1, 0.6, 0.02);

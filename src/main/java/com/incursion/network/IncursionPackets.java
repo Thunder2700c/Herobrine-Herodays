@@ -20,7 +20,11 @@ public final class IncursionPackets {
         PayloadTypeRegistry.clientboundPlay().register(OpenSquadScreenPayload.TYPE, OpenSquadScreenPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(VisualPulsePayload.TYPE, VisualPulsePayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(ComicCaptionPayload.TYPE, ComicCaptionPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(BossBannerPayload.TYPE, BossBannerPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(OpenSanctuaryPayload.TYPE, OpenSanctuaryPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(SquadCommandPayload.TYPE, SquadCommandPayload.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(DodgeRollPayload.TYPE, DodgeRollPayload.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(SanctuaryActionPayload.TYPE, SanctuaryActionPayload.CODEC);
     }
 
     public record AtmospherePayload(int skyMood, float intensity, int flashTicks) implements CustomPacketPayload {
@@ -52,6 +56,9 @@ public final class IncursionPackets {
         int armyRemaining,
         int teamUpCharge,
         int stabilizerProgress,
+        int essence,
+        float stamina,
+        float maxStamina,
         List<HeroPip> heroes
     ) implements CustomPacketPayload {
         public static final CustomPacketPayload.Type<HudStatePayload> TYPE =
@@ -65,6 +72,9 @@ public final class IncursionPackets {
                 buf.writeVarInt(payload.armyRemaining);
                 buf.writeVarInt(payload.teamUpCharge);
                 buf.writeVarInt(payload.stabilizerProgress);
+                buf.writeVarInt(payload.essence);
+                buf.writeFloat(payload.stamina);
+                buf.writeFloat(payload.maxStamina);
                 buf.writeVarInt(payload.heroes.size());
                 for (HeroPip pip : payload.heroes) {
                     buf.writeVarInt(pip.heroIndex);
@@ -82,6 +92,9 @@ public final class IncursionPackets {
                 int armyRemaining = buf.readVarInt();
                 int teamUpCharge = buf.readVarInt();
                 int stabilizerProgress = buf.readVarInt();
+                int essence = buf.readVarInt();
+                float stamina = buf.readFloat();
+                float maxStamina = buf.readFloat();
                 int count = Math.min(16, buf.readVarInt());
                 List<HeroPip> heroes = new ArrayList<>(count);
                 for (int i = 0; i < count; i++) {
@@ -94,7 +107,7 @@ public final class IncursionPackets {
                         buf.readBoolean()
                     ));
                 }
-                return new HudStatePayload(phaseIndex, objective, recruitedMask, armyRemaining, teamUpCharge, stabilizerProgress, heroes);
+                return new HudStatePayload(phaseIndex, objective, recruitedMask, armyRemaining, teamUpCharge, stabilizerProgress, essence, stamina, maxStamina, heroes);
             }
         );
 
@@ -186,6 +199,99 @@ public final class IncursionPackets {
                 buf.readInt(),
                 buf.readVarInt()
             )
+        );
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    public record BossBannerPayload(String title, String subtitle, int colorRgb, int durationTicks) implements CustomPacketPayload {
+        public static final CustomPacketPayload.Type<BossBannerPayload> TYPE =
+            new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(MOD_ID, "boss_banner"));
+
+        public static final StreamCodec<RegistryFriendlyByteBuf, BossBannerPayload> CODEC = StreamCodec.of(
+            (buf, p) -> {
+                buf.writeUtf(p.title, 64);
+                buf.writeUtf(p.subtitle, 96);
+                buf.writeInt(p.colorRgb);
+                buf.writeVarInt(p.durationTicks);
+            },
+            buf -> new BossBannerPayload(buf.readUtf(64), buf.readUtf(96), buf.readInt(), buf.readVarInt())
+        );
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    public record OpenSanctuaryPayload(
+        int essence,
+        int vitalityLevel,
+        int mightLevel,
+        int enduranceLevel,
+        int commandLevel,
+        boolean readyForClash,
+        int recruitedCount
+    ) implements CustomPacketPayload {
+        public static final CustomPacketPayload.Type<OpenSanctuaryPayload> TYPE =
+            new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(MOD_ID, "open_sanctuary"));
+
+        public static final StreamCodec<RegistryFriendlyByteBuf, OpenSanctuaryPayload> CODEC = StreamCodec.of(
+            (buf, p) -> {
+                buf.writeVarInt(p.essence);
+                buf.writeVarInt(p.vitalityLevel);
+                buf.writeVarInt(p.mightLevel);
+                buf.writeVarInt(p.enduranceLevel);
+                buf.writeVarInt(p.commandLevel);
+                buf.writeBoolean(p.readyForClash);
+                buf.writeVarInt(p.recruitedCount);
+            },
+            buf -> new OpenSanctuaryPayload(
+                buf.readVarInt(),
+                buf.readVarInt(),
+                buf.readVarInt(),
+                buf.readVarInt(),
+                buf.readVarInt(),
+                buf.readBoolean(),
+                buf.readVarInt()
+            )
+        );
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    public record DodgeRollPayload(float dirX, float dirZ) implements CustomPacketPayload {
+        public static final CustomPacketPayload.Type<DodgeRollPayload> TYPE =
+            new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(MOD_ID, "dodge_roll"));
+
+        public static final StreamCodec<RegistryFriendlyByteBuf, DodgeRollPayload> CODEC = StreamCodec.of(
+            (buf, p) -> {
+                buf.writeFloat(p.dirX);
+                buf.writeFloat(p.dirZ);
+            },
+            buf -> new DodgeRollPayload(buf.readFloat(), buf.readFloat())
+        );
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    /** action: 0..3 = upgrade stat (Vitality/Might/Endurance/Command), 4 = Rest & Refill, 5 = Enter Convergence Rift */
+    public record SanctuaryActionPayload(int action) implements CustomPacketPayload {
+        public static final CustomPacketPayload.Type<SanctuaryActionPayload> TYPE =
+            new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(MOD_ID, "sanctuary_action"));
+
+        public static final StreamCodec<RegistryFriendlyByteBuf, SanctuaryActionPayload> CODEC = StreamCodec.of(
+            (buf, p) -> buf.writeVarInt(p.action),
+            buf -> new SanctuaryActionPayload(buf.readVarInt())
         );
 
         @Override

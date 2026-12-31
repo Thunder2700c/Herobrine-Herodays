@@ -2,6 +2,8 @@ package com.incursion.entity.heroes;
 
 import com.incursion.entity.base.AbstractHeroEntity;
 import com.incursion.entity.base.HeroFaction;
+import com.incursion.entity.projectile.HeroAbilityEntities;
+import com.incursion.registry.ModRegistry;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
@@ -17,7 +19,7 @@ public final class EarthBHeroes {
     private EarthBHeroes() {
     }
 
-    /** Armored Artillery — Heavy Ranged */
+    /** Armored Artillery — Heavy Ranged (telegraphed OrbitalBeamEntity!) */
     public static class IronSovereignHeroEntity extends AbstractHeroEntity {
         public IronSovereignHeroEntity(EntityType<? extends IronSovereignHeroEntity> type, Level level) {
             super(type, level);
@@ -45,21 +47,13 @@ public final class EarthBHeroes {
 
         @Override
         protected int performSignatureAbility(ServerLevel level, LivingEntity target) {
-            // Orbital beam marker strike on target cluster
-            double tx = target.getX(), ty = target.getY(), tz = target.getZ();
-            for (int y = 0; y < 18; y++) {
-                level.sendParticles(ParticleTypes.SOUL_FIRE_FLAME, tx, ty + y * 0.7, tz, 2, 0.25, 0.05, 0.25, 0.01);
-            }
-            level.sendParticles(ParticleTypes.EXPLOSION, tx, ty + 0.5, tz, 3, 1.0, 0.3, 1.0, 0.02);
-            for (LivingEntity foe : level.getEntitiesOfClass(LivingEntity.class, target.getBoundingBox().inflate(4.5), this::isHostileTo)) {
-                dealHeroDamage(level, foe, 9.0f);
-            }
-            level.playSound(null, target.blockPosition(), SoundEvents.LIGHTNING_BOLT_THUNDER, SoundSource.HOSTILE, 0.7f, 1.4f);
-            return 95;
+            var beam = new HeroAbilityEntities.OrbitalBeamEntity(ModRegistry.ORBITAL_BEAM, level, this, target.getX(), target.getY(), target.getZ());
+            level.addFreshEntity(beam);
+            return 100;
         }
     }
 
-    /** Chaos Caster — Debuffer / Burst */
+    /** Chaos Caster — Debuffer / Burst (real ChaosOrbEntity!) */
     public static class CrimsonWeaverHeroEntity extends AbstractHeroEntity {
         public CrimsonWeaverHeroEntity(EntityType<? extends CrimsonWeaverHeroEntity> type, Level level) {
             super(type, level);
@@ -87,15 +81,15 @@ public final class EarthBHeroes {
 
         @Override
         protected int performSignatureAbility(ServerLevel level, LivingEntity target) {
-            // Blink-warp + chaos orb applying vulnerability/weakness debuff
             double ox = (random.nextDouble() - 0.5) * 10.0;
             double oz = (random.nextDouble() - 0.5) * 10.0;
             safeTeleportTo(level, target.getX() + ox, target.getY() + 0.5, target.getZ() + oz);
-            level.sendParticles(ParticleTypes.WITCH, getX(), getY() + 1.0, getZ(), 18, 0.5, 0.6, 0.5, 0.05);
-            dealHeroDamage(level, target, 8.0f);
-            target.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 100, 0));
-            target.addEffect(new MobEffectInstance(MobEffects.GLOWING, 100, 0));
-            level.sendParticles(ParticleTypes.WITCH, target.getX(), target.getY() + 1.0, target.getZ(), 14, 0.4, 0.5, 0.4, 0.04);
+            level.sendParticles(ParticleTypes.WITCH, getX(), getY() + 1.0, getZ(), 14, 0.4, 0.5, 0.4, 0.05);
+
+            var orb = new HeroAbilityEntities.ChaosOrbEntity(ModRegistry.CHAOS_ORB, level, this, 8.5f);
+            Vec3 dir = target.position().add(0, target.getBbHeight() * 0.5, 0).subtract(getX(), getEyeY() - 0.15, getZ()).normalize();
+            orb.shoot(dir.x, dir.y, dir.z, 1.15f, 1.0f);
+            level.addFreshEntity(orb);
             return 80;
         }
     }
@@ -123,7 +117,6 @@ public final class EarthBHeroes {
 
         @Override
         protected int performSignatureAbility(ServerLevel level, LivingEntity target) {
-            // Lightning dash behind target
             Vec3 behind = target.position().subtract(target.getLookAngle().scale(2.0));
             safeTeleportTo(level, behind.x, target.getY(), behind.z);
             level.sendParticles(ParticleTypes.ELECTRIC_SPARK, getX(), getY() + 1.0, getZ(), 18, 0.35, 0.5, 0.35, 0.14);
@@ -157,7 +150,6 @@ public final class EarthBHeroes {
 
         @Override
         protected int performSignatureAbility(ServerLevel level, LivingEntity target) {
-            // Unstoppable bull-rush + knockback shockwave
             Vec3 dir = target.position().subtract(position()).normalize();
             this.setDeltaMovement(dir.x * 1.15, 0.22, dir.z * 1.15);
             this.addEffect(new MobEffectInstance(MobEffects.RESISTANCE, 80, 1));

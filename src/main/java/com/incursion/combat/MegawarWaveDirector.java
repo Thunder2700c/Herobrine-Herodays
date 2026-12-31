@@ -9,6 +9,7 @@ import com.incursion.entity.herobrine.AbstractHerobrineEntity;
 import com.incursion.entity.herobrine.HerobrineEntities;
 import com.incursion.network.IncursionPackets;
 import com.incursion.registry.ModRegistry;
+import com.incursion.rpg.RpgManager;
 import com.incursion.state.IncursionPhase;
 import com.incursion.state.IncursionWorldState;
 import java.util.List;
@@ -60,19 +61,24 @@ public final class MegawarWaveDirector {
                 || entity instanceof HerobrineEntities.RiftJuggernautEntity) {
                 ws.setArmyRemaining(ws.getArmyRemaining() - 1);
                 ws.addTeamUpCharge(4);
+                RpgManager.awardEssence(sl, 12, "Rift Soldier");
             } else if (entity instanceof HerobrineEntities.DreadBrineEntity) {
                 ws.markVariantDefeated(0);
                 ws.addTeamUpCharge(18);
+                RpgManager.awardEssence(sl, 120, "Baron of Ash");
                 broadcast(sl.getServer(), "§6Dread-Brine has fallen!");
             } else if (entity instanceof HerobrineEntities.ChronoBrineEntity) {
                 ws.markVariantDefeated(1);
                 ws.addTeamUpCharge(18);
+                RpgManager.awardEssence(sl, 120, "Weaver of Stasis");
                 broadcast(sl.getServer(), "§bChrono-Brine has fallen!");
             } else if (entity instanceof HerobrineEntities.PhantomBrineEntity pb && !pb.isClone()) {
                 ws.markVariantDefeated(2);
                 ws.addTeamUpCharge(18);
+                RpgManager.awardEssence(sl, 120, "Mirror of Doom");
                 broadcast(sl.getServer(), "§dPhantom-Brine has fallen!");
             } else if (entity instanceof HerobrineEntities.HerobrinePrimeEntity prime && prime.isOvercharged()) {
+                RpgManager.awardEssence(sl, 350, "God Emperor Fallen");
                 completeVictory(sl.getServer(), sl, ws);
             }
         });
@@ -95,6 +101,7 @@ public final class MegawarWaveDirector {
         // Ensure all 8 Coalition heroes exist
         ensureAllEightCoalitionHeroes(conv);
 
+        RpgManager.sendBossBanner(server, "INCURSION SEVERED", "BOTH REALITIES ENDURE", 0xFFE680, 120);
         for (ServerPlayer sp : server.getPlayerList().getPlayers()) {
             if (!sp.getInventory().contains(new ItemStack(ModRegistry.COALITION_HORN))) {
                 sp.getInventory().add(new ItemStack(ModRegistry.COALITION_HORN));
@@ -123,6 +130,7 @@ public final class MegawarWaveDirector {
             if (ws.getArmyRemaining() <= 0) {
                 ws.setMegawarStage(2);
                 spawnDreadBrineOpener(conv);
+                RpgManager.sendBossBanner(server, "DREAD-BRINE", "BARON OF ASH", 0xFF3333, 85);
                 broadcast(server, "§c§l[STAGE 2 — FALL OF THE VARIANTS] §r§4Dread-Brine descends!");
             } else {
                 tickWaveSpawner(conv, ws);
@@ -131,6 +139,7 @@ public final class MegawarWaveDirector {
             if (ws.isVariantDefeated(0) && !stage2DualSpawned) {
                 stage2DualSpawned = true;
                 spawnDualVariants(conv);
+                RpgManager.sendBossBanner(server, "CHRONO & PHANTOM", "TWIN BARONS OF BATTLEWORLD", 0xC85CFF, 85);
                 broadcast(server, "§d§lChrono-Brine & Phantom-Brine enter the arena!");
             }
             if (ws.allVariantsDefeated()) {
@@ -211,6 +220,7 @@ public final class MegawarWaveDirector {
         prime.setOvercharged(true);
         prime.snapTo(0.5, ArenaStructurePlacer.ARENA_Y + 2.0, 0.5, 0, 0);
         conv.addFreshEntity(prime);
+        RpgManager.sendBossBanner(server, "PRIME HEROBRINE", "GOD EMPEROR OF THE FINAL INCURSION", 0xFFD24D, 100);
         broadcast(server, "§4§l[STAGE 3 — PRIME HEROBRINE OVERCHARGED] §r§cCharge the Coalition Horn to shatter his rift shield!");
         conv.playSound(null, 0, ArenaStructurePlacer.ARENA_Y + 2, 0, SoundEvents.ENDER_DRAGON_GROWL, SoundSource.HOSTILE, 2.0f, 0.5f);
     }
@@ -271,6 +281,7 @@ public final class MegawarWaveDirector {
             chest.setItem(2, new ItemStack(Items.NETHER_STAR, 2));
             chest.setItem(3, new ItemStack(Items.DIAMOND_BLOCK, 2));
         }
+        RpgManager.sendBossBanner(server, "INCURSION SEVERED", "BOTH REALITIES ENDURE", 0xFFE680, 120);
         for (ServerPlayer sp : server.getPlayerList().getPlayers()) {
             ServerPlayNetworking.send(sp, new IncursionPackets.AtmospherePayload(4, 1.0f, 50));
             ServerPlayNetworking.send(sp, new IncursionPackets.VisualPulsePayload(0xFFF0A6, 50));

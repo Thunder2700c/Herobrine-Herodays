@@ -26,7 +26,12 @@ public class IncursionWorldState extends SavedData {
         Codec.INT.optionalFieldOf("army_total", 120).forGetter(BattleSnapshot::armyTotal),
         Codec.INT.optionalFieldOf("variants_defeated_mask", 0).forGetter(BattleSnapshot::variantsDefeatedMask),
         Codec.INT.optionalFieldOf("team_up_charge", 0).forGetter(BattleSnapshot::teamUpCharge),
-        Codec.INT.optionalFieldOf("sky_mood", 0).forGetter(BattleSnapshot::skyMood)
+        Codec.INT.optionalFieldOf("sky_mood", 0).forGetter(BattleSnapshot::skyMood),
+        Codec.INT.optionalFieldOf("essence", 0).forGetter(BattleSnapshot::essence),
+        Codec.INT.optionalFieldOf("vitality_lv", 0).forGetter(BattleSnapshot::vitalityLevel),
+        Codec.INT.optionalFieldOf("might_lv", 0).forGetter(BattleSnapshot::mightLevel),
+        Codec.INT.optionalFieldOf("endurance_lv", 0).forGetter(BattleSnapshot::enduranceLevel),
+        Codec.INT.optionalFieldOf("command_lv", 0).forGetter(BattleSnapshot::commandLevel)
     ).apply(instance, BattleSnapshot::new));
 
     private static final Codec<IncursionWorldState> CODEC = RecordCodecBuilder.create(instance -> instance.group(
@@ -50,9 +55,14 @@ public class IncursionWorldState extends SavedData {
         int armyTotal,
         int variantsDefeatedMask,
         int teamUpCharge,
-        int skyMood
+        int skyMood,
+        int essence,
+        int vitalityLevel,
+        int mightLevel,
+        int enduranceLevel,
+        int commandLevel
     ) {
-        static final BattleSnapshot DEFAULT = new BattleSnapshot(false, false, 0, 0, 1, 120, 120, 0, 0, 0);
+        static final BattleSnapshot DEFAULT = new BattleSnapshot(false, false, 0, 0, 1, 120, 120, 0, 0, 0, 0, 0, 0, 0, 0);
     }
 
     public static final SavedDataType<IncursionWorldState> TYPE = new SavedDataType<>(
@@ -79,6 +89,11 @@ public class IncursionWorldState extends SavedData {
     private int teamUpCharge = 0;
     private int skyMood = 0;
     private int runCounter = 0;
+    private int essence = 0;
+    private int vitalityLevel = 0;
+    private int mightLevel = 0;
+    private int enduranceLevel = 0;
+    private int commandLevel = 0;
 
     public IncursionWorldState() {
     }
@@ -110,6 +125,11 @@ public class IncursionWorldState extends SavedData {
         this.variantsDefeatedMask = battle.variantsDefeatedMask();
         this.teamUpCharge = battle.teamUpCharge();
         this.skyMood = battle.skyMood();
+        this.essence = battle.essence();
+        this.vitalityLevel = battle.vitalityLevel();
+        this.mightLevel = battle.mightLevel();
+        this.enduranceLevel = battle.enduranceLevel();
+        this.commandLevel = battle.commandLevel();
     }
 
     private BattleSnapshot snapshotBattle() {
@@ -123,7 +143,12 @@ public class IncursionWorldState extends SavedData {
             armyTotal,
             variantsDefeatedMask,
             teamUpCharge,
-            skyMood
+            skyMood,
+            essence,
+            vitalityLevel,
+            mightLevel,
+            enduranceLevel,
+            commandLevel
         );
     }
 
@@ -314,6 +339,51 @@ public class IncursionWorldState extends SavedData {
 
     public int getRunCounter() {
         return runCounter;
+    }
+
+    public int getEssence() {
+        return essence;
+    }
+
+    public void addEssence(int delta) {
+        this.essence = Math.max(0, this.essence + delta);
+        setDirty();
+    }
+
+    public int getVitalityLevel() {
+        return vitalityLevel;
+    }
+
+    public void setVitalityLevel(int lv) {
+        this.vitalityLevel = Math.max(0, Math.min(10, lv));
+        setDirty();
+    }
+
+    public int getMightLevel() {
+        return mightLevel;
+    }
+
+    public void setMightLevel(int lv) {
+        this.mightLevel = Math.max(0, Math.min(10, lv));
+        setDirty();
+    }
+
+    public int getEnduranceLevel() {
+        return enduranceLevel;
+    }
+
+    public void setEnduranceLevel(int lv) {
+        this.enduranceLevel = Math.max(0, Math.min(10, lv));
+        setDirty();
+    }
+
+    public int getCommandLevel() {
+        return commandLevel;
+    }
+
+    public void setCommandLevel(int lv) {
+        this.commandLevel = Math.max(0, Math.min(10, lv));
+        setDirty();
     }
 
     public void incrementRunCounter() {

@@ -38,24 +38,41 @@ public final class IncursionHudOverlay implements HudElement {
             renderComicCaption(g, font, sw, sh);
         }
 
-        if (IncursionClientState.phaseIndex <= 0) {
+        // Dark Souls-style Boss Title Banner
+        if (IncursionClientState.bannerTicks > 0 && !IncursionClientState.bannerTitle.isEmpty()) {
+            renderBossBanner(g, font, sw, sh);
+        }
+
+        // Souls-like Stamina Bar (bottom-center, visible when below 100%)
+        if (IncursionClientState.stamina < IncursionClientState.maxStamina - 0.5f) {
+            int bw = 120;
+            int bx = (sw - bw) / 2;
+            int by = sh - 54;
+            g.fill(bx - 1, by - 1, bx + bw + 1, by + 5, 0xCC0D0A12);
+            int fillW = Math.round(bw * Math.max(0f, Math.min(1f, IncursionClientState.stamina / IncursionClientState.maxStamina)));
+            int col = fillW < 34 ? 0xFFE05252 : 0xFF56D98B;
+            g.fill(bx, by, bx + fillW, by + 4, col);
+        }
+
+        if (IncursionClientState.phaseIndex <= 0 && IncursionClientState.essence <= 0) {
             return;
         }
         int x = 8;
         int y = 8;
         int panelW = 152;
         int heroRows = IncursionClientState.heroes.size();
-        int panelH = 26 + heroRows * 13 + (IncursionClientState.phaseIndex == 4 ? 16 : 0);
+        int panelH = 38 + heroRows * 13 + (IncursionClientState.phaseIndex == 4 ? 16 : 0);
 
         g.fill(x, y, x + panelW, y + panelH, 0xA8120B1C);
         g.outline(x, y, panelW, panelH, 0xFFB026FF);
 
         g.text(font, "Herobrine: Herodays", x + 6, y + 4, 0xFFFFD24D, true);
+        g.text(font, "Essence: " + IncursionClientState.essence + "  [V] Roll", x + 6, y + 14, 0xFFD99EFF, false);
         if (!IncursionClientState.objectiveText.isEmpty()) {
-            g.text(font, IncursionClientState.objectiveText, x + 6, y + 14, 0xFFEDE2FA, true);
+            g.text(font, IncursionClientState.objectiveText, x + 6, y + 25, 0xFFEDE2FA, true);
         }
 
-        int ry = y + 26;
+        int ry = y + 38;
         for (IncursionPackets.HeroPip pip : IncursionClientState.heroes) {
             int nameColor = pip.isEarthB() ? 0xFF56E8FF : 0xFF7CD1FF;
             if (pip.combatState() == 2) {
@@ -82,6 +99,33 @@ public final class IncursionHudOverlay implements HudElement {
             int barCol = charge >= 100 ? 0xFFFFD24D : 0xFFFF2E7A;
             g.fill(bx, ry + 2, bx + cw, ry + 10, barCol);
             g.text(font, charge >= 100 ? "HORN READY!" : ("Team-Up " + charge + "%"), bx + 4, ry + 2, 0xFFFFFFFF, true);
+        }
+    }
+
+    private static void renderBossBanner(GuiGraphicsExtractor g, Font font, int sw, int sh) {
+        int ticks = IncursionClientState.bannerTicks;
+        int maxTicks = IncursionClientState.bannerMaxTicks;
+        int elapsed = maxTicks - ticks;
+        float fade = 1.0f;
+        if (elapsed < 16) {
+            fade = elapsed / 16.0f;
+        } else if (ticks < 24) {
+            fade = ticks / 24.0f;
+        }
+        int bgA = Math.round(fade * 170);
+        int txA = Math.round(fade * 255);
+        if (bgA < 10) {
+            return;
+        }
+        int cy = sh / 3;
+        int bandH = 44;
+        int accent = (txA << 24) | IncursionClientState.bannerColorRgb;
+        g.fill(0, cy - bandH / 2, sw, cy + bandH / 2, (bgA << 24) | 0x050308);
+        g.fill(sw / 8, cy - bandH / 2, sw - sw / 8, cy - bandH / 2 + 1, accent);
+        g.fill(sw / 8, cy + bandH / 2 - 1, sw - sw / 8, cy + bandH / 2, accent);
+        g.centeredText(font, IncursionClientState.bannerTitle, sw / 2, cy - 10, accent);
+        if (!IncursionClientState.bannerSubtitle.isEmpty()) {
+            g.centeredText(font, IncursionClientState.bannerSubtitle, sw / 2, cy + 4, (txA << 24) | 0xE6DCEB);
         }
     }
 

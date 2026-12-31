@@ -60,30 +60,19 @@ public class IncursionAnchorBlock extends Block {
             return InteractionResult.SUCCESS;
         }
 
-        // Overworld Anchor logic
-        if (ws.getPhase() == IncursionPhase.VICTORY) {
-            sp.sendSystemMessage(Component.literal("§aThe Convergence Rift is sealed. Use /incursion reset to replay."));
-            return InteractionResult.SUCCESS;
-        }
+        // Overworld Anchor acts as a Dark Souls-style Bonfire Sanctuary!
         if (ws.getPhase() == IncursionPhase.CLASH || ws.getPhase() == IncursionPhase.MEGAWAR) {
             ServerLevel conv = ConvergenceDimensionManager.getOrOpen(server);
             ws.setPausedStandby(false);
             ConvergenceDimensionManager.teleportPlayerToArena(sp, conv, -18.0, 0.0);
-            sp.sendSystemMessage(Component.literal("§dEntering the Convergence Rift!"));
+            sp.sendSystemMessage(Component.literal("§dRe-entering the Convergence Rift!"));
             return InteractionResult.SUCCESS;
         }
-        if (!ws.allPrimeRecruited()) {
-            sl.sendParticles(ParticleTypes.EXPLOSION, pos.getX() + 0.5, pos.getY() + 1.2, pos.getZ() + 0.5, 1, 0.2, 0.2, 0.2, 0.02);
-            sl.playSound(null, pos, SoundEvents.SHIELD_BLOCK.value(), SoundSource.BLOCKS, 1.0f, 0.6f);
-            sp.knockback(0.9, pos.getX() + 0.5 - sp.getX(), pos.getZ() + 0.5 - sp.getZ(), sl.damageSources().magic(), 0.0f);
-            sp.sendSystemMessage(Component.literal("§cRecruit Earth-Prime Strike Team (" + ws.getRecruitedCount() + "/4)"));
+        if (sp.isShiftKeyDown() || ws.getPhase() != IncursionPhase.VICTORY) {
+            com.incursion.rpg.RpgManager.openSanctuaryFor(sp);
             return InteractionResult.SUCCESS;
         }
-        if (!held.is(ModRegistry.REALITY_STABILIZER) && !sp.getInventory().contains(new ItemStack(ModRegistry.REALITY_STABILIZER))) {
-            sp.sendSystemMessage(Component.literal("§eYou need the §bReality Stabilizer Core §eto open the Convergence Rift!"));
-            return InteractionResult.SUCCESS;
-        }
-        ClashDirector.beginClash(server, sp);
+        sp.sendSystemMessage(Component.literal("§aThe Convergence Rift is sealed. Use /incursion reset to replay."));
         return InteractionResult.SUCCESS;
     }
 }

@@ -3,6 +3,7 @@ package com.incursion.combat;
 import com.incursion.dimension.ConvergenceDimensionManager;
 import com.incursion.entity.herobrine.HerobrineEntities;
 import com.incursion.network.IncursionPackets;
+import com.incursion.rpg.RpgManager;
 import com.incursion.state.IncursionPhase;
 import com.incursion.state.IncursionWorldState;
 import java.util.List;
@@ -159,17 +160,21 @@ public final class IncursionTickHandler {
             case VICTORY -> "Incursion Defeated";
         };
         List<IncursionPackets.HeroPip> pips = RecruitmentDirector.buildHeroPips(server.overworld());
-        var hudPayload = new IncursionPackets.HudStatePayload(
-            ws.getPhase().index(),
-            objective,
-            ws.getRecruitedMask(),
-            ws.getArmyRemaining(),
-            ws.getTeamUpCharge(),
-            ws.getStabilizerProgress(),
-            pips
-        );
+        float maxStam = RpgManager.getMaxStamina(ws);
         var atmoPayload = new IncursionPackets.AtmospherePayload(ws.getSkyMood(), 1.0f, 0);
         for (ServerPlayer sp : server.getPlayerList().getPlayers()) {
+            var hudPayload = new IncursionPackets.HudStatePayload(
+                ws.getPhase().index(),
+                objective,
+                ws.getRecruitedMask(),
+                ws.getArmyRemaining(),
+                ws.getTeamUpCharge(),
+                ws.getStabilizerProgress(),
+                ws.getEssence(),
+                RpgManager.getStamina(sp, ws),
+                maxStam,
+                pips
+            );
             ServerPlayNetworking.send(sp, hudPayload);
             ServerPlayNetworking.send(sp, atmoPayload);
         }

@@ -1,0 +1,16 @@
+{
+  "variants": {
+    "charge=0": {
+      "model": "incursion:block/arc_relay_0"
+    },
+    "charge=1": {
+      "model": "incursion:block/arc_relay_1"
+    },
+    "charge=2": {
+      "model": "incursion:block/arc_relay_2"
+    },
+    "charge=3": {
+      "model": "incursion:block/arc_relay_3"
+    }
+  }
+}

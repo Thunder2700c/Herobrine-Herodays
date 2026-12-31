@@ -1,0 +1,6 @@
+{
+  "model": {
+    "type": "minecraft:model",
+    "model": "incursion:block/stasis_lock"
+  }
+}

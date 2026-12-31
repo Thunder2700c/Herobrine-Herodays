@@ -362,7 +362,9 @@ public abstract class AbstractHeroEntity extends PathfinderMob implements GeoEnt
         if (!isHostileTo(target)) {
             return;
         }
-        target.hurtServer(level, this.damageSources().mobAttack(this), amount);
+        int cmdLv = com.incursion.state.IncursionWorldState.get(level.getServer().overworld()).getCommandLevel();
+        float scaled = getFaction().isAlliedWithPlayer() ? amount * (1.0f + cmdLv * 0.15f) : amount;
+        target.hurtServer(level, this.damageSources().mobAttack(this), scaled);
     }
 
     /** Executes this hero's signature skill; returns cooldown ticks until next cast. */

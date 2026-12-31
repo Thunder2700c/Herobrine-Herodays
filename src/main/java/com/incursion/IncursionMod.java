@@ -1,5 +1,6 @@
 package com.incursion;
 
+import com.incursion.combat.ClashDirector;
 import com.incursion.combat.FinalBreathHandler;
 import com.incursion.combat.IncursionTickHandler;
 import com.incursion.combat.MegawarWaveDirector;
@@ -8,6 +9,7 @@ import com.incursion.command.IncursionCommands;
 import com.incursion.config.IncursionConfig;
 import com.incursion.network.IncursionPackets;
 import com.incursion.registry.ModRegistry;
+import com.incursion.rpg.RpgManager;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -29,12 +31,31 @@ public class IncursionMod implements ModInitializer {
         ServerPlayNetworking.registerGlobalReceiver(IncursionPackets.SquadCommandPayload.TYPE, (payload, ctx) ->
             ctx.server().execute(() -> RecruitmentDirector.handleSquadCommand(ctx.player(), payload.action(), payload.heroIndex()))
         );
+        ServerPlayNetworking.registerGlobalReceiver(IncursionPackets.DodgeRollPayload.TYPE, (payload, ctx) ->
+            ctx.server().execute(() -> RpgManager.performDodgeRoll(ctx.player(), payload.dirX(), payload.dirZ()))
+        );
+        ServerPlayNetworking.registerGlobalReceiver(IncursionPackets.SanctuaryActionPayload.TYPE, (payload, ctx) ->
+            ctx.server().execute(() -> {
+                var sp = ctx.player();
+                if (payload.action() >= 0 && payload.action() <= 3) {
+                    RpgManager.handleSanctuaryUpgrade(sp, payload.action());
+                } else if (payload.action() == 4) {
+                    RpgManager.restAtAnchor(sp);
+                } else if (payload.action() == 5) {
+                    ClashDirector.beginClash(ctx.server(), sp);
+                }
+            })
+        );
 
+        RpgManager.register();
         FinalBreathHandler.register();
         MegawarWaveDirector.register();
         IncursionCommands.register();
 
-        ServerTickEvents.END_SERVER_TICK.register(IncursionTickHandler::tick);
+        ServerTickEvents.END_SERVER_TICK.register(server -> {
+            RpgManager.tick(server);
+            IncursionTickHandler.tick(server);
+        });
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> IncursionTickHandler.clearBossBars());
 
         LOGGER.info("Herobrine: Herodays initialized (mod id: {})", MOD_ID);

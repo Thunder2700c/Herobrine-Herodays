@@ -1,11 +1,13 @@
 package com.incursion.registry;
 
 import com.incursion.block.IncursionAnchorBlock;
+import com.incursion.block.RecruitmentBlocks;
 import com.incursion.entity.base.AbstractHeroEntity;
 import com.incursion.entity.herobrine.AbstractHerobrineEntity;
 import com.incursion.entity.herobrine.HerobrineEntities;
 import com.incursion.entity.heroes.EarthBHeroes;
 import com.incursion.entity.heroes.EarthPrimeHeroes;
+import com.incursion.entity.projectile.HeroAbilityEntities;
 import com.incursion.entity.projectile.RiftBoltEntity;
 import com.incursion.item.CoalitionHornItem;
 import com.incursion.item.DistressBeaconItem;
@@ -37,6 +39,10 @@ public final class ModRegistry {
     // Block
     public static Block INCURSION_ANCHOR;
     public static Item INCURSION_ANCHOR_ITEM;
+    public static Block STASIS_LOCK;
+    public static Item STASIS_LOCK_ITEM;
+    public static Block ARC_RELAY;
+    public static Item ARC_RELAY_ITEM;
 
     // Items
     public static Item DISTRESS_BEACON;
@@ -65,6 +71,11 @@ public final class ModRegistry {
     public static EntityType<HerobrineEntities.GlitchWatcherEntity> GLITCH_WATCHER;
     public static EntityType<HerobrineEntities.RiftJuggernautEntity> RIFT_JUGGERNAUT;
     public static EntityType<RiftBoltEntity> RIFT_BOLT;
+    public static EntityType<HeroAbilityEntities.RicochetShieldEntity> RICOCHET_SHIELD;
+    public static EntityType<HeroAbilityEntities.HomingMissileEntity> HOMING_MISSILE;
+    public static EntityType<HeroAbilityEntities.ChaosOrbEntity> CHAOS_ORB;
+    public static EntityType<HeroAbilityEntities.RuneRingEntity> RUNE_RING;
+    public static EntityType<HeroAbilityEntities.OrbitalBeamEntity> ORBITAL_BEAM;
 
     public static CreativeModeTab INCURSION_TAB;
 
@@ -112,6 +123,25 @@ public final class ModRegistry {
             p -> new BlockItem(INCURSION_ANCHOR, p),
             new Item.Properties().rarity(Rarity.EPIC)
         );
+        STASIS_LOCK = registerBlock(
+            "stasis_lock",
+            RecruitmentBlocks.StasisLockBlock::new,
+            BlockBehaviour.Properties.of()
+                .strength(2.5f, 12.0f)
+                .sound(BlockSoundSets.AMETHYST_CLUSTER)
+                .lightLevel(s -> 12)
+                .noOcclusion()
+        );
+        STASIS_LOCK_ITEM = registerItem("stasis_lock", p -> new BlockItem(STASIS_LOCK, p), new Item.Properties().rarity(Rarity.RARE));
+        ARC_RELAY = registerBlock(
+            "arc_relay",
+            RecruitmentBlocks.ArcRelayBlock::new,
+            BlockBehaviour.Properties.of()
+                .strength(-1.0f, 3600000.0f)
+                .sound(BlockSoundSets.METAL)
+                .lightLevel(s -> 6 + s.getValue(RecruitmentBlocks.ArcRelayBlock.CHARGE) * 3)
+        );
+        ARC_RELAY_ITEM = registerItem("arc_relay", p -> new BlockItem(ARC_RELAY, p), new Item.Properties().rarity(Rarity.RARE));
 
         DISTRESS_BEACON = registerItem("distress_beacon", DistressBeaconItem::new, new Item.Properties().stacksTo(1).rarity(Rarity.RARE));
         TACTICAL_RELAY = registerItem("tactical_relay", TacticalRelayItem::new, new Item.Properties().stacksTo(1).rarity(Rarity.RARE));
@@ -138,6 +168,11 @@ public final class ModRegistry {
         GLITCH_WATCHER = registerEntity("glitch_watcher", HerobrineEntities.GlitchWatcherEntity::new, MobCategory.MONSTER, 0.6f, 1.95f, false);
         RIFT_JUGGERNAUT = registerEntity("rift_juggernaut", HerobrineEntities.RiftJuggernautEntity::new, MobCategory.MONSTER, 0.85f, 2.25f, true);
         RIFT_BOLT = registerEntity("rift_bolt", RiftBoltEntity::new, MobCategory.MISC, 0.45f, 0.45f, true);
+        RICOCHET_SHIELD = registerEntity("ricochet_shield", HeroAbilityEntities.RicochetShieldEntity::new, MobCategory.MISC, 0.55f, 0.25f, true);
+        HOMING_MISSILE = registerEntity("homing_missile", HeroAbilityEntities.HomingMissileEntity::new, MobCategory.MISC, 0.35f, 0.35f, true);
+        CHAOS_ORB = registerEntity("chaos_orb", HeroAbilityEntities.ChaosOrbEntity::new, MobCategory.MISC, 0.45f, 0.45f, true);
+        RUNE_RING = registerEntity("rune_ring", HeroAbilityEntities.RuneRingEntity::new, MobCategory.MISC, 0.5f, 0.5f, true);
+        ORBITAL_BEAM = registerEntity("orbital_beam", HeroAbilityEntities.OrbitalBeamEntity::new, MobCategory.MISC, 0.5f, 0.5f, true);
 
         // Attributes
         FabricDefaultAttributeRegistry.register(HERO_VANGUARD, AbstractHeroEntity.createHeroAttributes(110.0, 0.30, 8.0, 10.0));
@@ -168,6 +203,8 @@ public final class ModRegistry {
                 .icon(() -> new ItemStack(REALITY_STABILIZER))
                 .displayItems((params, out) -> {
                     out.accept(INCURSION_ANCHOR_ITEM);
+                    out.accept(STASIS_LOCK_ITEM);
+                    out.accept(ARC_RELAY_ITEM);
                     out.accept(DISTRESS_BEACON);
                     out.accept(TACTICAL_RELAY);
                     out.accept(REALITY_STABILIZER);

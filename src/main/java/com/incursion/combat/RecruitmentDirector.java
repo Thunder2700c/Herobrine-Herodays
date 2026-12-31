@@ -9,10 +9,12 @@ import com.incursion.entity.base.HeroStance;
 import com.incursion.entity.herobrine.HerobrineEntities;
 import com.incursion.network.IncursionPackets;
 import com.incursion.registry.ModRegistry;
+import com.incursion.rpg.RpgManager;
 import com.incursion.state.IncursionPhase;
 import com.incursion.state.IncursionWorldState;
 import java.util.ArrayList;
 import java.util.List;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
@@ -67,21 +69,20 @@ public final class RecruitmentDirector {
                 if (SPARRING_TICKS[i] >= 900) {
                     completeRecruitment(server, overworld, nearby, i, site);
                 }
-            } else {
-                // Sites 0..2: clear the ambush wave around the Signal Site (after small grace window)
-                if (SITE_ACTIVE_TICKS[i] > 60) {
-                    int hostilesLeft = overworld.getEntitiesOfClass(
-                        Entity.class,
-                        new AABB(site).inflate(28.0),
-                        e -> e instanceof HerobrineEntities.RiftWalkerEntity
-                            || e instanceof HerobrineEntities.GlitchWatcherEntity
-                            || e instanceof HerobrineEntities.RiftJuggernautEntity
-                    ).size();
-                    if (hostilesLeft == 0) {
-                        completeRecruitment(server, overworld, nearby, i, site);
-                    }
+            } else if (i == 0 && SITE_ACTIVE_TICKS[i] > 60) {
+                // Vanguard (site 0): clear ambush wave
+                int hostilesLeft = overworld.getEntitiesOfClass(
+                    Entity.class,
+                    new AABB(site).inflate(28.0),
+                    e -> e instanceof HerobrineEntities.RiftWalkerEntity
+                        || e instanceof HerobrineEntities.GlitchWatcherEntity
+                        || e instanceof HerobrineEntities.RiftJuggernautEntity
+                ).size();
+                if (hostilesLeft == 0) {
+                    completeRecruitment(server, overworld, nearby, i, site);
                 }
             }
+            // Sites 1 (Arc Relay) and 2 (3 Stasis Locks) complete via real block interactions!
         }
     }
 
@@ -91,9 +92,31 @@ public final class RecruitmentDirector {
         hero.snapTo(site.getX() + 0.5, site.getY() + 1.0, site.getZ() + 2.5, 0, 0);
         if (heroIndex == 3) {
             hero.setSparringMode(true);
-            player.sendSystemMessage(Component.literal("§a[Signal Site] §fOutlast §aTitan Breaker §ffor 45 seconds to earn his respect!"));
+            ServerPlayNetworking.send(player, new IncursionPackets.ComicCaptionPayload(
+                "ISSUE #2: SIGNAL SITE #4", "TITAN BREAKER",
+                "If we're dying for a cracked sky, show me you can take a hit first! Survive 45 seconds.",
+                0x54D954, 100
+            ));
+        } else if (heroIndex == 1) {
+            ServerPlayNetworking.send(player, new IncursionPackets.ComicCaptionPayload(
+                "ISSUE #2: SIGNAL SITE #2", "APEX MK",
+                "Suit's dead. Feed 3 Redstone Dust into the Arc Relay before those walkers tear it apart.",
+                0xFFD24D, 100
+            ));
+        } else if (heroIndex == 2) {
+            ServerPlayNetworking.send(player, new IncursionPackets.ComicCaptionPayload(
+                "ISSUE #2: SIGNAL SITE #3", "ASTRAL WARDEN",
+                "Three Stasis Locks pin me between realities. Shatter all three crystals to free me!",
+                0xB85CFF, 100
+            ));
         } else {
-            player.sendSystemMessage(Component.literal("§e[Signal Site] §fClear the Incursion ambush to recruit §b" + hero.getHeroDisplayName() + "§f!"));
+            ServerPlayNetworking.send(player, new IncursionPackets.ComicCaptionPayload(
+                "ISSUE #2: SIGNAL SITE #1", "VANGUARD",
+                "Another breach! Clear these Rift Walkers and my shield stands with you.",
+                0x3D8BFF, 100
+            ));
+        }
+        if (heroIndex < 3) {
             int walkers = heroIndex == 0 ? 5 : 4;
             for (int w = 0; w < walkers; w++) {
                 double ang = (Math.PI * 2.0 * w) / walkers;
@@ -138,6 +161,22 @@ public final class RecruitmentDirector {
         }
         overworld.sendParticles(ParticleTypes.END_ROD, site.getX() + 0.5, site.getY() + 2.0, site.getZ() + 0.5, 25, 1.0, 1.2, 1.0, 0.1);
         overworld.playSound(null, site, SoundEvents.BEACON_ACTIVATE, SoundSource.PLAYERS, 1.0f, 1.3f);
+        RpgManager.awardEssence(overworld, 60, "Hero Recruited");
+        String heroLine = switch (heroIndex) {
+            case 0 -> "Earth-Prime's shield is yours. Lead the line.";
+            case 1 -> "Arc reactor online. Missiles hot — let's break a god.";
+            case 2 -> "The threads of two Earths tremble. I stand ready.";
+            default -> "Not bad. Try not to get stepped on when the war starts.";
+        };
+        String heroName = switch (heroIndex) {
+            case 0 -> "VANGUARD";
+            case 1 -> "APEX MK";
+            case 2 -> "ASTRAL WARDEN";
+            default -> "TITAN BREAKER";
+        };
+        ServerPlayNetworking.send(player, new IncursionPackets.ComicCaptionPayload(
+            "ISSUE #2: ASSEMBLED (" + ws.getRecruitedCount() + "/4)", heroName, heroLine, 0x38E8FF, 95
+        ));
         player.sendSystemMessage(Component.literal("§a§l[SQUAD JOINED] §r§bEarth-Prime hero recruited! (" + ws.getRecruitedCount() + "/4)"));
 
         if (ws.getRecruitedCount() == 1) {
@@ -148,6 +187,40 @@ public final class RecruitmentDirector {
             for (ServerPlayer sp : server.getPlayerList().getPlayers()) {
                 sp.sendSystemMessage(Component.literal("§b§lEarth-Prime Assembled (4/4)! §r§dTake the Reality Stabilizer Core to the Incursion Rift Anchor."));
             }
+        }
+    }
+
+    public static void onArcRelayCharged(ServerLevel overworld, ServerPlayer sp, BlockPos pos) {
+        IncursionWorldState ws = IncursionWorldState.get(overworld.getServer().overworld());
+        if (!ws.isHeroRecruited(1)) {
+            completeRecruitment(overworld.getServer(), overworld, sp, 1, pos);
+        }
+    }
+
+    public static void onStasisLockBroken(ServerLevel overworld, ServerPlayer sp, BlockPos brokenPos) {
+        IncursionWorldState ws = IncursionWorldState.get(overworld.getServer().overworld());
+        if (ws.isHeroRecruited(2)) {
+            return;
+        }
+        List<BlockPos> sites = ws.getSignalSites();
+        if (sites.size() <= 2) {
+            return;
+        }
+        BlockPos site = sites.get(2);
+        int remaining = 0;
+        for (int dx = -6; dx <= 6; dx++) {
+            for (int dy = -2; dy <= 5; dy++) {
+                for (int dz = -6; dz <= 6; dz++) {
+                    BlockPos p = site.offset(dx, dy, dz);
+                    if (!p.equals(brokenPos) && overworld.getBlockState(p).is(ModRegistry.STASIS_LOCK)) {
+                        remaining++;
+                    }
+                }
+            }
+        }
+        sp.sendSystemMessage(Component.literal("§dStasis Locks Remaining: §f" + remaining));
+        if (remaining <= 0) {
+            completeRecruitment(overworld.getServer(), overworld, sp, 2, site);
         }
     }
 
