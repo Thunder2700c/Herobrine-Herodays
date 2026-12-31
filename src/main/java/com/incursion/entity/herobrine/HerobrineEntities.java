@@ -240,16 +240,18 @@ public final class HerobrineEntities {
 
         @Override
         protected int performSpecialSkill(ServerLevel level, LivingEntity target) {
-            Vec3 from = position().add(0, 1.3, 0);
-            Vec3 to = target.position().add(0, 1.0, 0);
-            Vec3 d = to.subtract(from);
-            int steps = Math.max(5, Math.min(14, (int) d.length()));
-            for (int i = 1; i <= steps; i++) {
-                double t = i / (double) steps;
-                level.sendParticles(ParticleTypes.WITCH, from.x + d.x * t, from.y + d.y * t, from.z + d.z * t, 1, 0.05, 0.05, 0.05, 0.01);
+            // Kamui-style short blink + void bolt volley (Tobi minion!)
+            if (random.nextInt(3) == 0) {
+                Vec3 off = new Vec3((random.nextDouble() - 0.5) * 9.0, 0.0, (random.nextDouble() - 0.5) * 9.0);
+                level.sendParticles(ParticleTypes.REVERSE_PORTAL, getX(), getY() + 1.0, getZ(), 16, 0.4, 0.6, 0.4, 0.08);
+                this.teleportTo(target.getX() + off.x, target.getY(), target.getZ() + off.z);
+                level.sendParticles(ParticleTypes.PORTAL, getX(), getY() + 1.0, getZ(), 16, 0.4, 0.6, 0.4, 0.08);
             }
-            target.hurtServer(level, this.damageSources().magic(), 5.5f);
-            return 70;
+            RiftBoltEntity bolt = new RiftBoltEntity(ModRegistry.RIFT_BOLT, level, this, 5.5f);
+            Vec3 dir = target.position().add(0, target.getBbHeight() * 0.5, 0).subtract(getX(), getEyeY() - 0.15, getZ()).normalize();
+            bolt.shoot(dir.x, dir.y, dir.z, 1.15f, 2.0f);
+            level.addFreshEntity(bolt);
+            return 75;
         }
     }
 

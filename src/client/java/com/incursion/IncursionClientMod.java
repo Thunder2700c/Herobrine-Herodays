@@ -28,26 +28,27 @@ public class IncursionClientMod implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         // Pure vanilla HumanoidModel/PlayerModel renderers (zero GeckoLib dependency!)
-        // Earth-Prime Heroes (64x64 layered skin UV)
-        registerHumanoid(ModRegistry.HERO_VANGUARD, "hero_vanguard", false, 1.0f);
-        registerHumanoid(ModRegistry.HERO_APEX_MK, "hero_apex_mk", false, 1.0f);
-        registerHumanoid(ModRegistry.HERO_ASTRAL_WARDEN, "hero_astral_warden", false, 1.0f);
-        registerHumanoid(ModRegistry.HERO_TITAN_BREAKER, "hero_titan_breaker", false, 1.18f);
+        // Exact per-skin classic (4px) vs slim (3px Alex) arms verified from uploaded PNG alpha channels.
+        // Earth-Prime Heroes
+        registerHumanoid(ModRegistry.HERO_VANGUARD, "hero_vanguard", IncursionHumanoidRenderer.ModelVariant.SLIM_64x64, 1.0f);
+        registerHumanoid(ModRegistry.HERO_APEX_MK, "hero_apex_mk", IncursionHumanoidRenderer.ModelVariant.CLASSIC_64x64, 1.0f);
+        registerHumanoid(ModRegistry.HERO_ASTRAL_WARDEN, "hero_astral_warden", IncursionHumanoidRenderer.ModelVariant.CLASSIC_64x64, 1.0f);
+        registerHumanoid(ModRegistry.HERO_TITAN_BREAKER, "hero_titan_breaker", IncursionHumanoidRenderer.ModelVariant.SLIM_64x64, 1.12f);
 
-        // Earth-B Rivals -> Allies (64x64 layered skin UV)
-        registerHumanoid(ModRegistry.HERO_IRON_SOVEREIGN, "hero_iron_sovereign", false, 1.05f);
-        registerHumanoid(ModRegistry.HERO_CRIMSON_WEAVER, "hero_crimson_weaver", false, 1.0f);
-        registerHumanoid(ModRegistry.HERO_VOLT_REAPER, "hero_volt_reaper", false, 1.0f);
-        registerHumanoid(ModRegistry.HERO_OBSIDIAN_COLOSSUS, "hero_obsidian_colossus", false, 1.18f);
+        // Earth-B Rivals -> Allies
+        registerHumanoid(ModRegistry.HERO_IRON_SOVEREIGN, "hero_iron_sovereign", IncursionHumanoidRenderer.ModelVariant.CLASSIC_64x64, 1.05f);
+        registerHumanoid(ModRegistry.HERO_CRIMSON_WEAVER, "hero_crimson_weaver", IncursionHumanoidRenderer.ModelVariant.SLIM_64x64, 1.0f);
+        registerHumanoid(ModRegistry.HERO_VOLT_REAPER, "hero_volt_reaper", IncursionHumanoidRenderer.ModelVariant.SLIM_64x64, 1.0f);
+        registerHumanoid(ModRegistry.HERO_OBSIDIAN_COLOSSUS, "hero_obsidian_colossus", IncursionHumanoidRenderer.ModelVariant.SLIM_64x64, 1.12f);
 
-        // Prime Herobrine uses classic 64x32 texture from Ancient_abyss; Variants/Army use 64x64 layered UV
-        registerHumanoid(ModRegistry.HEROBRINE_PRIME, "herobrine_prime", true, 1.05f);
-        registerHumanoid(ModRegistry.VARIANT_DREAD_BRINE, "variant_dread_brine", false, 1.15f);
-        registerHumanoid(ModRegistry.VARIANT_CHRONO_BRINE, "variant_chrono_brine", false, 1.05f);
-        registerHumanoid(ModRegistry.VARIANT_PHANTOM_BRINE, "variant_phantom_brine", false, 1.0f);
-        registerHumanoid(ModRegistry.RIFT_WALKER, "rift_walker", false, 0.96f);
-        registerHumanoid(ModRegistry.GLITCH_WATCHER, "glitch_watcher", false, 0.98f);
-        registerHumanoid(ModRegistry.RIFT_JUGGERNAUT, "rift_juggernaut", false, 1.15f);
+        // Herobrine Prime (64x32 Ancient_abyss) + Variants (Doom, Glitch, Reaper) + Minions (Buff Villagers & Tobi!)
+        registerHumanoid(ModRegistry.HEROBRINE_PRIME, "herobrine_prime", IncursionHumanoidRenderer.ModelVariant.CLASSIC_64x32, 1.05f);
+        registerHumanoid(ModRegistry.VARIANT_DREAD_BRINE, "variant_dread_brine", IncursionHumanoidRenderer.ModelVariant.CLASSIC_64x64, 1.15f);
+        registerHumanoid(ModRegistry.VARIANT_CHRONO_BRINE, "variant_chrono_brine", IncursionHumanoidRenderer.ModelVariant.CLASSIC_64x64, 1.05f);
+        registerHumanoid(ModRegistry.VARIANT_PHANTOM_BRINE, "variant_phantom_brine", IncursionHumanoidRenderer.ModelVariant.CLASSIC_64x64, 1.05f);
+        registerHumanoid(ModRegistry.RIFT_WALKER, "rift_walker", IncursionHumanoidRenderer.ModelVariant.CLASSIC_64x64, 0.96f);
+        registerHumanoid(ModRegistry.GLITCH_WATCHER, "glitch_watcher", IncursionHumanoidRenderer.ModelVariant.CLASSIC_64x64, 1.0f);
+        registerHumanoid(ModRegistry.RIFT_JUGGERNAUT, "rift_juggernaut", IncursionHumanoidRenderer.ModelVariant.CLASSIC_64x64, 1.30f);
 
         // Custom projectiles & telegraphed ability entities
         registerNoop(ModRegistry.RIFT_BOLT);
@@ -104,9 +105,9 @@ public class IncursionClientMod implements ClientModInitializer {
         );
     }
 
-    private static <T extends Mob> void registerHumanoid(EntityType<T> type, String texture, boolean classic64x32, float scale) {
+    private static <T extends Mob> void registerHumanoid(EntityType<T> type, String texture, IncursionHumanoidRenderer.ModelVariant variant, float scale) {
         Identifier key = BuiltInRegistries.ENTITY_TYPE.getKey(type);
-        EntityRendererProvider<T> provider = ctx -> new IncursionHumanoidRenderer<>(ctx, texture, classic64x32, scale);
+        EntityRendererProvider<T> provider = ctx -> new IncursionHumanoidRenderer<>(ctx, texture, variant, scale);
         Registry.register(BuiltInClientRegistries.ENTITY_RENDERER, key, provider);
     }
 }

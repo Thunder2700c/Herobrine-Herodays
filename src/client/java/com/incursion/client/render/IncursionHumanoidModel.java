@@ -17,8 +17,8 @@ public class IncursionHumanoidModel extends HumanoidModel<IncursionHumanoidRende
         super(root);
     }
 
-    public static ModelPart bakeLayered64x64() {
-        return LayerDefinition.create(PlayerModel.createMesh(CubeDeformation.NONE, false), 64, 64).bakeRoot();
+    public static ModelPart bakeLayered64x64(boolean slim) {
+        return LayerDefinition.create(PlayerModel.createMesh(CubeDeformation.NONE, slim), 64, 64).bakeRoot();
     }
 
     public static ModelPart bakeClassic64x32() {

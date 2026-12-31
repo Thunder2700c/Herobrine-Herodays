@@ -15,10 +15,20 @@ public class IncursionHumanoidRenderer<T extends Mob> extends HumanoidMobRendere
     private final Identifier texture;
     private final float renderScale;
 
-    public IncursionHumanoidRenderer(EntityRendererProvider.Context context, String textureName, boolean classic64x32, float scale) {
+    public enum ModelVariant {
+        CLASSIC_64x64,
+        SLIM_64x64,
+        CLASSIC_64x32
+    }
+
+    public IncursionHumanoidRenderer(EntityRendererProvider.Context context, String textureName, ModelVariant variant, float scale) {
         super(
             context,
-            new IncursionHumanoidModel(classic64x32 ? IncursionHumanoidModel.bakeClassic64x32() : IncursionHumanoidModel.bakeLayered64x64()),
+            new IncursionHumanoidModel(switch (variant) {
+                case CLASSIC_64x32 -> IncursionHumanoidModel.bakeClassic64x32();
+                case SLIM_64x64 -> IncursionHumanoidModel.bakeLayered64x64(true);
+                case CLASSIC_64x64 -> IncursionHumanoidModel.bakeLayered64x64(false);
+            }),
             0.5f
         );
         this.texture = Identifier.fromNamespaceAndPath("incursion", "textures/entity/" + textureName + ".png");
