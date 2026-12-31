@@ -19,6 +19,7 @@ public final class IncursionPackets {
         PayloadTypeRegistry.clientboundPlay().register(HudStatePayload.TYPE, HudStatePayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(OpenSquadScreenPayload.TYPE, OpenSquadScreenPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(VisualPulsePayload.TYPE, VisualPulsePayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(ComicCaptionPayload.TYPE, ComicCaptionPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(SquadCommandPayload.TYPE, SquadCommandPayload.CODEC);
     }
 
@@ -152,6 +153,39 @@ public final class IncursionPackets {
                 buf.writeVarInt(payload.durationTicks);
             },
             buf -> new VisualPulsePayload(buf.readInt(), buf.readVarInt())
+        );
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    public record ComicCaptionPayload(
+        String issueTag,
+        String speaker,
+        String body,
+        int accentRgb,
+        int durationTicks
+    ) implements CustomPacketPayload {
+        public static final CustomPacketPayload.Type<ComicCaptionPayload> TYPE =
+            new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(MOD_ID, "comic_caption"));
+
+        public static final StreamCodec<RegistryFriendlyByteBuf, ComicCaptionPayload> CODEC = StreamCodec.of(
+            (buf, payload) -> {
+                buf.writeUtf(payload.issueTag, 48);
+                buf.writeUtf(payload.speaker, 48);
+                buf.writeUtf(payload.body, 200);
+                buf.writeInt(payload.accentRgb);
+                buf.writeVarInt(payload.durationTicks);
+            },
+            buf -> new ComicCaptionPayload(
+                buf.readUtf(48),
+                buf.readUtf(48),
+                buf.readUtf(200),
+                buf.readInt(),
+                buf.readVarInt()
+            )
         );
 
         @Override

@@ -1,0 +1,28 @@
+{
+  "display": {
+    "icon": {
+      "id": "incursion:reality_stabilizer"
+    },
+    "title": {
+      "text": "Issue #1: Everything Dies"
+    },
+    "description": {
+      "text": "Survive Herobrine's Final Breath and witness the sky fracture."
+    },
+    "background": "minecraft:gui/advancements/backgrounds/obsidian",
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "witnessed_final_breath": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "requirements": [
+    [
+      "witnessed_final_breath"
+    ]
+  ]
+}

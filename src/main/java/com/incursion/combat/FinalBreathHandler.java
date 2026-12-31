@@ -12,10 +12,11 @@ import java.util.List;
 import java.util.UUID;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.advancements.AdvancementHolder;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -29,14 +30,18 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.levelgen.Heightmap;
 
 /**
- * Act I: The Final Breath.
+ * Issue #1 / Act I: The Final Incursion (Comic Doomsday / Secret Wars style 3-beat cinematic).
  * Works for built-in incursion:herobrine_prime AND any external Herobrine ID configured in incursion.json.
  */
 public final class FinalBreathHandler {
+    private static final Identifier ADV_FINAL_INCURSION =
+        Identifier.fromNamespaceAndPath("incursion", "final_incursion");
+
     private static final class ActiveSequence {
         final UUID entityId;
         final BlockPos origin;
         int ticksLeft;
+        boolean beat2Sent = false;
 
         ActiveSequence(UUID entityId, BlockPos origin, int ticksLeft) {
             this.entityId = entityId;
@@ -119,17 +124,25 @@ public final class FinalBreathHandler {
         ws.setPhase(IncursionPhase.INCURSION_ACTIVE);
         ws.setSkyMood(1);
 
-        // Radial shockwave knocking back nearby players
+        // Beat 1: Expanding shockwave ring + time-stop rumble + Issue #1 opening panel
+        emitRing(sl, herobrine.getX(), herobrine.getY() + 0.5, herobrine.getZ(), 5.0, 28);
         for (ServerPlayer player : sl.players()) {
             if (player.distanceToSqr(herobrine) <= 32.0 * 32.0) {
                 player.knockback(1.6, herobrine.getX() - player.getX(), herobrine.getZ() - player.getZ(), sl.damageSources().magic(), 0.0f);
             }
-            ServerPlayNetworking.send(player, new IncursionPackets.AtmospherePayload(1, 1.0f, 30));
-            ServerPlayNetworking.send(player, new IncursionPackets.VisualPulsePayload(0xFF1F4E, 30));
-            player.sendSystemMessage(Component.literal("§4§lHerobrine: §c\"If this world survives me... let another crush it.\""));
+            ServerPlayNetworking.send(player, new IncursionPackets.AtmospherePayload(1, 1.0f, 32));
+            ServerPlayNetworking.send(player, new IncursionPackets.VisualPulsePayload(0xFF1F4E, 18));
+            ServerPlayNetworking.send(player, new IncursionPackets.ComicCaptionPayload(
+                "ISSUE #1: THE FINAL INCURSION",
+                "NARRATOR",
+                "Two worlds drift out of alignment. Above your heads, reality begins to bleed.",
+                0xFFD24D,
+                75
+            ));
         }
         sl.sendParticles(ParticleTypes.EXPLOSION, herobrine.getX(), herobrine.getY() + 1.0, herobrine.getZ(), 6, 1.2, 1.0, 1.2, 0.1);
-        sl.playSound(null, herobrine.blockPosition(), SoundEvents.ENDER_DRAGON_GROWL, SoundSource.HOSTILE, 1.5f, 0.5f);
+        sl.playSound(null, herobrine.blockPosition(), SoundEvents.WITHER_SPAWN, SoundSource.HOSTILE, 1.4f, 0.65f);
+        sl.playSound(null, herobrine.blockPosition(), SoundEvents.ENDER_DRAGON_GROWL, SoundSource.HOSTILE, 1.2f, 0.5f);
     }
 
     public static void tick(MinecraftServer server) {
@@ -141,11 +154,26 @@ public final class FinalBreathHandler {
         pending.ticksLeft--;
 
         if (entity != null && entity.level() instanceof ServerLevel sl) {
+            // Beat 2: Cold God-Emperor monologue at mid-ascent
+            if (!pending.beat2Sent && pending.ticksLeft <= 52) {
+                pending.beat2Sent = true;
+                for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+                    ServerPlayNetworking.send(player, new IncursionPackets.ComicCaptionPayload(
+                        "ISSUE #1: EVERYTHING DIES",
+                        "PRIME HEROBRINE",
+                        "If this Earth will not kneel to endure... then another shall consume it.",
+                        0xFF2B5C,
+                        85
+                    ));
+                }
+                sl.playSound(null, entity.blockPosition(), SoundEvents.WARDEN_SONIC_BOOM, SoundSource.HOSTILE, 0.9f, 0.6f);
+            }
             if (pending.ticksLeft % 8 == 0) {
                 LightningBolt bolt = new LightningBolt(EntityTypes.LIGHTNING_BOLT, sl);
-                bolt.snapTo(entity.getX() + (sl.getRandom().nextDouble() - 0.5) * 10.0, entity.getY(), entity.getZ() + (sl.getRandom().nextDouble() - 0.5) * 10.0);
+                bolt.snapTo(entity.getX() + (sl.getRandom().nextDouble() - 0.5) * 12.0, entity.getY(), entity.getZ() + (sl.getRandom().nextDouble() - 0.5) * 12.0);
                 bolt.setVisualOnly(true);
                 sl.addFreshEntity(bolt);
+                emitRing(sl, entity.getX(), entity.getY() + 0.6, entity.getZ(), 2.2 + (80 - pending.ticksLeft) * 0.08, 18);
                 sl.sendParticles(ParticleTypes.REVERSE_PORTAL, entity.getX(), entity.getY() + 1.2, entity.getZ(), 18, 0.9, 1.2, 0.9, 0.12);
             }
             entity.setDeltaMovement(0, pending.ticksLeft > 40 ? 0.08 : 0.02, 0);
@@ -163,7 +191,7 @@ public final class FinalBreathHandler {
 
     public static void completeIncursionTransition(MinecraftServer server, ServerLevel overworld, BlockPos origin) {
         IncursionWorldState ws = IncursionWorldState.get(overworld);
-        // Place Incursion Rift Anchor ~240 blocks from origin on solid ground
+        // Place towering Incursion Rift Anchor monument ~240 blocks from origin
         int ax = origin.getX() + 240;
         int az = origin.getZ();
         int ay = overworld.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, ax, az);
@@ -184,11 +212,27 @@ public final class FinalBreathHandler {
         ws.setPhase(IncursionPhase.RECRUITING);
         ws.setSkyMood(1);
 
+        AdvancementHolder adv = server.getAdvancements().get(ADV_FINAL_INCURSION);
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             player.getInventory().add(new ItemStack(ModRegistry.DISTRESS_BEACON));
-            ServerPlayNetworking.send(player, new IncursionPackets.AtmospherePayload(1, 0.9f, 20));
-            player.sendSystemMessage(Component.literal("§d§l[INCURSION] §r§7Rift Anchor manifested at §f[" + anchorPos.getX() + ", " + anchorPos.getY() + ", " + anchorPos.getZ() + "]§7."));
-            player.sendSystemMessage(Component.literal("§eUse the §bMultiverse Distress Beacon §eto locate and recruit all 4 Earth-Prime heroes!"));
+            if (adv != null) {
+                player.getAdvancements().award(adv, "witnessed_final_breath");
+            }
+            ServerPlayNetworking.send(player, new IncursionPackets.AtmospherePayload(1, 0.92f, 20));
+            ServerPlayNetworking.send(player, new IncursionPackets.ComicCaptionPayload(
+                "ISSUE #2: TIME RUNS OUT",
+                "NARRATOR",
+                "A Rift Anchor stands at [" + anchorPos.getX() + ", " + anchorPos.getY() + ", " + anchorPos.getZ() + "]. Sound the Distress Beacon — assemble Earth-Prime.",
+                0x38E8FF,
+                110
+            ));
+        }
+    }
+
+    private static void emitRing(ServerLevel sl, double cx, double cy, double cz, double radius, int count) {
+        for (int i = 0; i < count; i++) {
+            double ang = (Math.PI * 2.0 * i) / count;
+            sl.sendParticles(ParticleTypes.END_ROD, cx + Math.cos(ang) * radius, cy, cz + Math.sin(ang) * radius, 1, 0.04, 0.04, 0.04, 0.01);
         }
     }
 

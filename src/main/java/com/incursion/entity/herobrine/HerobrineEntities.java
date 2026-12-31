@@ -1,5 +1,6 @@
 package com.incursion.entity.herobrine;
 
+import com.incursion.entity.projectile.RiftBoltEntity;
 import com.incursion.registry.ModRegistry;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
@@ -102,7 +103,21 @@ public final class HerobrineEntities {
 
         @Override
         protected int performSpecialSkill(ServerLevel level, LivingEntity target) {
-            if (random.nextBoolean()) {
+            int roll = random.nextInt(3);
+            if (roll == 0) {
+                // True Java projectile volley: hurl 3 Rift Bolts toward target
+                Vec3 dir = target.position().add(0, target.getBbHeight() * 0.5, 0).subtract(getX(), getEyeY() - 0.15, getZ()).normalize();
+                int count = overcharged ? 3 : 1;
+                for (int i = 0; i < count; i++) {
+                    RiftBoltEntity bolt = new RiftBoltEntity(ModRegistry.RIFT_BOLT, level, this, overcharged ? 9.5f : 7.0f);
+                    double spread = (i - (count - 1) * 0.5) * 0.16;
+                    bolt.shoot(dir.x + spread, dir.y, dir.z - spread, 1.35f, 1.5f);
+                    level.addFreshEntity(bolt);
+                }
+                level.playSound(null, blockPosition(), SoundEvents.WARDEN_SONIC_CHARGE, SoundSource.HOSTILE, 0.9f, 1.3f);
+                return overcharged ? 55 : 80;
+            }
+            if (roll == 1) {
                 // Sky lightning barrage near target
                 LightningBolt bolt = new LightningBolt(EntityTypes.LIGHTNING_BOLT, level);
                 bolt.snapTo(target.getX(), target.getY(), target.getZ());

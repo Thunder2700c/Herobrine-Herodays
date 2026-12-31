@@ -5,12 +5,12 @@
       "description": {
         "identifier": "geometry.incursion.biped",
         "texture_width": 64,
-        "texture_height": 32,
-        "visible_bounds_width": 2.0,
-        "visible_bounds_height": 2.6,
+        "texture_height": 64,
+        "visible_bounds_width": 2.2,
+        "visible_bounds_height": 2.8,
         "visible_bounds_offset": [
           0,
-          1.2,
+          1.3,
           0
         ]
       },
@@ -48,6 +48,23 @@
                 16
               ],
               "inflate": 0.0
+            },
+            {
+              "origin": [
+                -4,
+                12,
+                -2
+              ],
+              "size": [
+                8,
+                12,
+                4
+              ],
+              "uv": [
+                16,
+                32
+              ],
+              "inflate": 0.25
             }
           ]
         },
@@ -75,6 +92,23 @@
                 0,
                 0
               ]
+            },
+            {
+              "origin": [
+                -4,
+                24,
+                -4
+              ],
+              "size": [
+                8,
+                8,
+                8
+              ],
+              "uv": [
+                32,
+                0
+              ],
+              "inflate": 0.45
             }
           ]
         },
@@ -103,6 +137,23 @@
                 16
               ],
               "inflate": 0.0
+            },
+            {
+              "origin": [
+                -8,
+                12,
+                -2
+              ],
+              "size": [
+                4,
+                12,
+                4
+              ],
+              "uv": [
+                40,
+                32
+              ],
+              "inflate": 0.25
             }
           ]
         },
@@ -127,11 +178,27 @@
                 4
               ],
               "uv": [
-                40,
-                16
+                32,
+                48
               ],
-              "mirror": true,
               "inflate": 0.0
+            },
+            {
+              "origin": [
+                4,
+                12,
+                -2
+              ],
+              "size": [
+                4,
+                12,
+                4
+              ],
+              "uv": [
+                48,
+                48
+              ],
+              "inflate": 0.25
             }
           ]
         },
@@ -160,6 +227,23 @@
                 16
               ],
               "inflate": 0.0
+            },
+            {
+              "origin": [
+                -4,
+                0,
+                -2
+              ],
+              "size": [
+                4,
+                12,
+                4
+              ],
+              "uv": [
+                0,
+                32
+              ],
+              "inflate": 0.22
             }
           ]
         },
@@ -184,11 +268,27 @@
                 4
               ],
               "uv": [
-                0,
-                16
+                16,
+                48
               ],
-              "mirror": true,
               "inflate": 0.0
+            },
+            {
+              "origin": [
+                0,
+                0,
+                -2
+              ],
+              "size": [
+                4,
+                12,
+                4
+              ],
+              "uv": [
+                0,
+                48
+              ],
+              "inflate": 0.22
             }
           ]
         }

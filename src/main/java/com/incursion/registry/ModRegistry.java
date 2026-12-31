@@ -6,6 +6,7 @@ import com.incursion.entity.herobrine.AbstractHerobrineEntity;
 import com.incursion.entity.herobrine.HerobrineEntities;
 import com.incursion.entity.heroes.EarthBHeroes;
 import com.incursion.entity.heroes.EarthPrimeHeroes;
+import com.incursion.entity.projectile.RiftBoltEntity;
 import com.incursion.item.CoalitionHornItem;
 import com.incursion.item.DistressBeaconItem;
 import com.incursion.item.RealityStabilizerItem;
@@ -63,6 +64,7 @@ public final class ModRegistry {
     public static EntityType<HerobrineEntities.RiftWalkerEntity> RIFT_WALKER;
     public static EntityType<HerobrineEntities.GlitchWatcherEntity> GLITCH_WATCHER;
     public static EntityType<HerobrineEntities.RiftJuggernautEntity> RIFT_JUGGERNAUT;
+    public static EntityType<RiftBoltEntity> RIFT_BOLT;
 
     public static CreativeModeTab INCURSION_TAB;
 
@@ -135,6 +137,7 @@ public final class ModRegistry {
         RIFT_WALKER = registerEntity("rift_walker", HerobrineEntities.RiftWalkerEntity::new, MobCategory.MONSTER, 0.6f, 1.95f, false);
         GLITCH_WATCHER = registerEntity("glitch_watcher", HerobrineEntities.GlitchWatcherEntity::new, MobCategory.MONSTER, 0.6f, 1.95f, false);
         RIFT_JUGGERNAUT = registerEntity("rift_juggernaut", HerobrineEntities.RiftJuggernautEntity::new, MobCategory.MONSTER, 0.85f, 2.25f, true);
+        RIFT_BOLT = registerEntity("rift_bolt", RiftBoltEntity::new, MobCategory.MISC, 0.45f, 0.45f, true);
 
         // Attributes
         FabricDefaultAttributeRegistry.register(HERO_VANGUARD, AbstractHeroEntity.createHeroAttributes(110.0, 0.30, 8.0, 10.0));

@@ -7,6 +7,9 @@ import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.network.chat.Component;
+import java.util.List;
 
 public final class IncursionHudOverlay implements HudElement {
     @Override
@@ -22,25 +25,25 @@ public final class IncursionHudOverlay implements HudElement {
         }
         int sw = mc.getWindow().getGuiScaledWidth();
         int sh = mc.getWindow().getGuiScaledHeight();
+        Font font = mc.font;
 
-        // Sky/incursion atmospheric screen tint
-        int moodArgb = IncursionClientState.getMoodOverlayArgb();
-        if (moodArgb != 0) {
-            g.fill(0, 0, sw, sh, moodArgb);
-        }
-        // Shockwave / truce / ultimate pulse flash
+        // Brief radial impact flash only (permanent sky/fog is handled natively by FogRendererMixin + SkyRendererMixin)
         if (IncursionClientState.pulseTicks > 0) {
-            int alpha = Math.min(110, IncursionClientState.pulseTicks * 4);
+            int alpha = Math.min(85, IncursionClientState.pulseTicks * 3);
             g.fill(0, 0, sw, sh, (alpha << 24) | IncursionClientState.pulseColorRgb);
+        }
+
+        // Comic-book narration caption panel (Hickman Doomsday / Secret Wars style)
+        if (IncursionClientState.captionTicks > 0 && !IncursionClientState.captionBody.isEmpty()) {
+            renderComicCaption(g, font, sw, sh);
         }
 
         if (IncursionClientState.phaseIndex <= 0) {
             return;
         }
-        Font font = mc.font;
         int x = 8;
         int y = 8;
-        int panelW = 148;
+        int panelW = 152;
         int heroRows = IncursionClientState.heroes.size();
         int panelH = 26 + heroRows * 13 + (IncursionClientState.phaseIndex == 4 ? 16 : 0);
 
@@ -56,12 +59,12 @@ public final class IncursionHudOverlay implements HudElement {
         for (IncursionPackets.HeroPip pip : IncursionClientState.heroes) {
             int nameColor = pip.isEarthB() ? 0xFF56E8FF : 0xFF7CD1FF;
             if (pip.combatState() == 2) {
-                nameColor = 0xFFFF4D4D; // DOWNED
+                nameColor = 0xFFFF4D4D;
             } else if (pip.combatState() == 1) {
-                nameColor = 0xFFFFCC4D; // STAGGERED
+                nameColor = 0xFFFFCC4D;
             }
             g.text(font, pip.name(), x + 6, ry, nameColor, false);
-            int barX = x + 88;
+            int barX = x + 90;
             int barW = 54;
             g.fill(barX, ry + 1, barX + barW, ry + 7, 0xFF281D36);
             int fillW = Math.round(barW * Math.max(0f, Math.min(1f, pip.hpRatio())));
@@ -79,6 +82,55 @@ public final class IncursionHudOverlay implements HudElement {
             int barCol = charge >= 100 ? 0xFFFFD24D : 0xFFFF2E7A;
             g.fill(bx, ry + 2, bx + cw, ry + 10, barCol);
             g.text(font, charge >= 100 ? "HORN READY!" : ("Team-Up " + charge + "%"), bx + 4, ry + 2, 0xFFFFFFFF, true);
+        }
+    }
+
+    private static void renderComicCaption(GuiGraphicsExtractor g, Font font, int sw, int sh) {
+        int ticks = IncursionClientState.captionTicks;
+        int maxTicks = IncursionClientState.captionMaxTicks;
+        int elapsed = maxTicks - ticks;
+
+        float fade = 1.0f;
+        if (elapsed < 10) {
+            fade = elapsed / 10.0f;
+        } else if (ticks < 20) {
+            fade = ticks / 20.0f;
+        }
+        int bgAlpha = Math.max(0, Math.min(230, Math.round(fade * 225)));
+        int accentAlpha = Math.max(0, Math.min(255, Math.round(fade * 255)));
+        if (bgAlpha < 12) {
+            return;
+        }
+        int accent = (accentAlpha << 24) | IncursionClientState.captionAccentRgb;
+        int panelW = Math.min(340, sw - 40);
+        int textW = panelW - 22;
+
+        // Subtle typewriter reveal over first 28 ticks
+        String full = IncursionClientState.captionBody;
+        int visibleLen = Math.min(full.length(), Math.max(1, (elapsed * 3)));
+        String shown = full.substring(0, visibleLen);
+        List<FormattedCharSequence> lines = font.split(Component.literal(shown), textW);
+
+        int panelH = 26 + lines.size() * 11;
+        int x = (sw - panelW) / 2;
+        int y = Math.max(46, sh - 78 - panelH);
+
+        // Ink shadow + sharp caption panel + thick comic accent strip
+        g.fill(x + 3, y + 3, x + panelW + 3, y + panelH + 3, ((bgAlpha * 2 / 3) << 24));
+        g.fill(x, y, x + panelW, y + panelH, (bgAlpha << 24) | 0x0F0A14);
+        g.fill(x, y, x + 5, y + panelH, accent);
+        g.outline(x, y, panelW, panelH, accent);
+
+        String header = IncursionClientState.captionIssue.isEmpty()
+            ? IncursionClientState.captionSpeaker
+            : (IncursionClientState.captionIssue + "  •  " + IncursionClientState.captionSpeaker);
+        g.text(font, header, x + 11, y + 6, accent, true);
+
+        int ly = y + 18;
+        int textColor = (accentAlpha << 24) | 0xFFF5E8;
+        for (FormattedCharSequence line : lines) {
+            g.text(font, line, x + 11, ly, textColor, false);
+            ly += 11;
         }
     }
 }

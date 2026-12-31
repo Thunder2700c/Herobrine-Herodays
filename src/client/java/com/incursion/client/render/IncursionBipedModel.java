@@ -10,8 +10,8 @@ public class IncursionBipedModel<T extends GeoAnimatable> extends GeoModel<T> {
     private final Identifier modelId;
     private final Identifier textureId;
 
-    public IncursionBipedModel(String textureName, boolean heavy) {
-        this.modelId = Identifier.fromNamespaceAndPath("incursion", heavy ? "entity/heavy_biped" : "entity/biped");
+    public IncursionBipedModel(String textureName, String modelName) {
+        this.modelId = Identifier.fromNamespaceAndPath("incursion", "entity/" + modelName);
         this.textureId = Identifier.fromNamespaceAndPath("incursion", "textures/entity/" + textureName + ".png");
     }
 
