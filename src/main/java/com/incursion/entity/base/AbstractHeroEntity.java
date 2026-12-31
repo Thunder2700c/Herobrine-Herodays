@@ -1,12 +1,5 @@
 package com.incursion.entity.base;
 
-import com.geckolib.animatable.GeoEntity;
-import com.geckolib.animatable.instance.AnimatableInstanceCache;
-import com.geckolib.animatable.manager.AnimatableManager;
-import com.geckolib.animation.AnimationController;
-import com.geckolib.animation.RawAnimation;
-import com.geckolib.animation.object.PlayState;
-import com.geckolib.util.GeckoLibUtil;
 import com.incursion.config.IncursionConfig;
 import com.incursion.dimension.ConvergenceDimensionManager;
 import com.incursion.entity.ai.HeroGoals;
@@ -39,7 +32,7 @@ import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.Vec3;
 
-public abstract class AbstractHeroEntity extends PathfinderMob implements GeoEntity {
+public abstract class AbstractHeroEntity extends PathfinderMob {
     private static final EntityDataAccessor<Integer> DATA_FACTION =
         SynchedEntityData.defineId(AbstractHeroEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> DATA_COMBAT_STATE =
@@ -48,15 +41,9 @@ public abstract class AbstractHeroEntity extends PathfinderMob implements GeoEnt
         SynchedEntityData.defineId(AbstractHeroEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> DATA_DOWNED_TICKS =
         SynchedEntityData.defineId(AbstractHeroEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Boolean> DATA_ATTACKING =
+        SynchedEntityData.defineId(AbstractHeroEntity.class, EntityDataSerializers.BOOLEAN);
 
-    private static final RawAnimation ANIM_IDLE = RawAnimation.begin().thenLoop("idle");
-    private static final RawAnimation ANIM_WALK = RawAnimation.begin().thenLoop("walk");
-    private static final RawAnimation ANIM_ATTACK = RawAnimation.begin().thenPlay("attack");
-    private static final RawAnimation ANIM_FLY = RawAnimation.begin().thenLoop("fly");
-    private static final RawAnimation ANIM_KNEEL = RawAnimation.begin().thenLoop("kneel");
-    private static final RawAnimation ANIM_DOWNED = RawAnimation.begin().thenLoop("downed");
-
-    private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
     private int abilityCooldown = 40;
     private int attackAnimTicks = 0;
     private boolean sparringMode = false;
@@ -104,6 +91,7 @@ public abstract class AbstractHeroEntity extends PathfinderMob implements GeoEnt
         builder.define(DATA_COMBAT_STATE, HeroCombatState.ACTIVE.id());
         builder.define(DATA_STANCE, HeroStance.FOLLOW.id());
         builder.define(DATA_DOWNED_TICKS, 0);
+        builder.define(DATA_ATTACKING, false);
     }
 
     @Override
@@ -303,6 +291,9 @@ public abstract class AbstractHeroEntity extends PathfinderMob implements GeoEnt
         super.tick();
         if (attackAnimTicks > 0) {
             attackAnimTicks--;
+            if (attackAnimTicks == 0 && !this.level().isClientSide()) {
+                this.entityData.set(DATA_ATTACKING, false);
+            }
         }
         if (this.level() instanceof ServerLevel serverLevel) {
             if (getCombatState() == HeroCombatState.DOWNED) {
@@ -346,7 +337,7 @@ public abstract class AbstractHeroEntity extends PathfinderMob implements GeoEnt
                 LivingEntity target = getTarget();
                 if (target != null && target.isAlive() && isHostileTo(target)) {
                     abilityCooldown = performSignatureAbility(serverLevel, target);
-                    attackAnimTicks = 8;
+                    triggerAttackAnim();
                 } else {
                     abilityCooldown = 20;
                 }
@@ -355,7 +346,14 @@ public abstract class AbstractHeroEntity extends PathfinderMob implements GeoEnt
     }
 
     protected void triggerAttackAnim() {
-        this.attackAnimTicks = 8;
+        this.attackAnimTicks = 10;
+        if (!this.level().isClientSide()) {
+            this.entityData.set(DATA_ATTACKING, true);
+        }
+    }
+
+    public boolean isAttackAnimating() {
+        return this.entityData.get(DATA_ATTACKING);
     }
 
     protected void dealHeroDamage(ServerLevel level, LivingEntity target, float amount) {
@@ -380,7 +378,7 @@ public abstract class AbstractHeroEntity extends PathfinderMob implements GeoEnt
                 getX() + dir.x * t, getY() + 1.2 + dir.y * t, getZ() + dir.z * t,
                 2, 0.08, 0.08, 0.08, 0.02);
         }
-        attackAnimTicks = 12;
+        triggerAttackAnim();
     }
 
     public void safeTeleportTo(ServerLevel level, double x, double y, double z) {
@@ -410,33 +408,5 @@ public abstract class AbstractHeroEntity extends PathfinderMob implements GeoEnt
         setStance(HeroStance.byId(input.getIntOr("IncursionStance", HeroStance.FOLLOW.id())));
         this.sparringMode = input.getBooleanOr("IncursionSparring", false);
         this.recruitedAlly = input.getBooleanOr("IncursionRecruited", false);
-    }
-
-    @Override
-    public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
-        controllers.add(new AnimationController<>("main", 4, test -> {
-            HeroCombatState state = getCombatState();
-            if (state == HeroCombatState.DOWNED) {
-                return test.setAndContinue(ANIM_DOWNED);
-            }
-            if (state == HeroCombatState.STAGGERED) {
-                return test.setAndContinue(ANIM_KNEEL);
-            }
-            if (attackAnimTicks > 0) {
-                return test.setAndContinue(ANIM_ATTACK);
-            }
-            if (isFlyingHero() && !onGround()) {
-                return test.setAndContinue(ANIM_FLY);
-            }
-            if (test.isMoving()) {
-                return test.setAndContinue(ANIM_WALK);
-            }
-            return test.setAndContinue(ANIM_IDLE);
-        }));
-    }
-
-    @Override
-    public AnimatableInstanceCache getAnimatableInstanceCache() {
-        return cache;
     }
 }

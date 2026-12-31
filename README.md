@@ -4,13 +4,13 @@ A four-act multiverse incursion narrative mod for **Minecraft Java Edition 26.4.
 
 When Herobrine reaches his final heart, he cancels death, shatters the sky, triggers an Incursion, and vanishes. Assemble the **Earth-Prime** squad, enter the **Convergence Rift** dimension (powered by NucleoidMC Fantasy), clash with **Earth-B**'s rival team, and unite both squads into an 8-hero **Coalition Megawar** against Prime Herobrine and his multiversal variants.
 
-## Stack
+## Stack & Dependencies
 - **Minecraft Java:** `26.4.1` (unobfuscated, Java 25)
 - **Fabric Loader:** `0.20.1`
 - **Fabric Loom:** `1.19.7`
 - **Fabric API:** `0.170.1+26.4.1`
-- **NucleoidMC Fantasy:** `0.8.5+26.4` (bundled via Jar-in-Jar)
-- **GeckoLib:** `5.6` (`com.geckolib:geckolib-fabric-26.4.1:5.6`, required dependency)
+- **NucleoidMC Fantasy:** `0.8.5+26.4` *(bundled via Jar-in-Jar — no separate install needed)*
+- **Models & Animations:** Pure vanilla `HumanoidModel` / `PlayerModel` *(zero GeckoLib dependency — supports native `64×64` layered skins + `64×32` classic skins)*
 - **Gradle:** `9.8.0`
 
 ## Mod ID & Package

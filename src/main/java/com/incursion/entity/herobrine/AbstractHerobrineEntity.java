@@ -1,11 +1,5 @@
 package com.incursion.entity.herobrine;
 
-import com.geckolib.animatable.GeoEntity;
-import com.geckolib.animatable.instance.AnimatableInstanceCache;
-import com.geckolib.animatable.manager.AnimatableManager;
-import com.geckolib.animation.AnimationController;
-import com.geckolib.animation.RawAnimation;
-import com.geckolib.util.GeckoLibUtil;
 import com.incursion.dimension.ConvergenceDimensionManager;
 import com.incursion.entity.base.AbstractHeroEntity;
 import net.minecraft.core.particles.ParticleTypes;
@@ -29,18 +23,14 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
-public abstract class AbstractHerobrineEntity extends Monster implements GeoEntity {
+public abstract class AbstractHerobrineEntity extends Monster {
     private static final EntityDataAccessor<Boolean> DATA_LEVITATING =
         SynchedEntityData.defineId(AbstractHerobrineEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> DATA_SHIELDED =
         SynchedEntityData.defineId(AbstractHerobrineEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> DATA_ATTACKING =
+        SynchedEntityData.defineId(AbstractHerobrineEntity.class, EntityDataSerializers.BOOLEAN);
 
-    private static final RawAnimation ANIM_IDLE = RawAnimation.begin().thenLoop("idle");
-    private static final RawAnimation ANIM_WALK = RawAnimation.begin().thenLoop("walk");
-    private static final RawAnimation ANIM_ATTACK = RawAnimation.begin().thenPlay("attack");
-    private static final RawAnimation ANIM_LEVITATE = RawAnimation.begin().thenLoop("levitate");
-
-    private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
     private int skillCooldown = 60;
     private int attackAnimTicks = 0;
 
@@ -63,6 +53,7 @@ public abstract class AbstractHerobrineEntity extends Monster implements GeoEnti
         super.defineSynchedData(builder);
         builder.define(DATA_LEVITATING, false);
         builder.define(DATA_SHIELDED, false);
+        builder.define(DATA_ATTACKING, false);
     }
 
     @Override
@@ -97,6 +88,10 @@ public abstract class AbstractHerobrineEntity extends Monster implements GeoEnti
         this.entityData.set(DATA_SHIELDED, value);
     }
 
+    public boolean isAttackAnimating() {
+        return this.entityData.get(DATA_ATTACKING);
+    }
+
     protected int performSpecialSkill(ServerLevel level, LivingEntity target) {
         return 100;
     }
@@ -111,6 +106,9 @@ public abstract class AbstractHerobrineEntity extends Monster implements GeoEnti
         super.tick();
         if (attackAnimTicks > 0) {
             attackAnimTicks--;
+            if (attackAnimTicks == 0 && !this.level().isClientSide()) {
+                this.entityData.set(DATA_ATTACKING, false);
+            }
         }
         if (this.level() instanceof ServerLevel sl) {
             if (sl.dimension().equals(ConvergenceDimensionManager.CONVERGENCE_KEY)) {
@@ -130,33 +128,13 @@ public abstract class AbstractHerobrineEntity extends Monster implements GeoEnti
                     LivingEntity target = getTarget();
                     if (target != null && target.isAlive()) {
                         skillCooldown = performSpecialSkill(sl, target);
-                        attackAnimTicks = 10;
+                        attackAnimTicks = 12;
+                        this.entityData.set(DATA_ATTACKING, true);
                     } else {
                         skillCooldown = 25;
                     }
                 }
             }
         }
-    }
-
-    @Override
-    public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
-        controllers.add(new AnimationController<>("main", 4, test -> {
-            if (isLevitating()) {
-                return test.setAndContinue(ANIM_LEVITATE);
-            }
-            if (attackAnimTicks > 0) {
-                return test.setAndContinue(ANIM_ATTACK);
-            }
-            if (test.isMoving()) {
-                return test.setAndContinue(ANIM_WALK);
-            }
-            return test.setAndContinue(ANIM_IDLE);
-        }));
-    }
-
-    @Override
-    public AnimatableInstanceCache getAnimatableInstanceCache() {
-        return cache;
     }
 }

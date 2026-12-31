@@ -15,15 +15,6 @@ repositories {
         name = "Nucleoid"
         url = uri("https://maven.nucleoid.xyz/")
     }
-    maven {
-        name = "GeckoLib"
-        url = uri("https://dl.cloudsmith.io/public/geckolib3/geckolib/maven/")
-        content {
-            includeGroupByRegex("software\\.bernie.*")
-            includeGroup("com.geckolib")
-            includeGroup("com.eliotlash.mclib")
-        }
-    }
 }
 
 dependencies {
@@ -31,11 +22,8 @@ dependencies {
     implementation "net.fabricmc:fabric-loader:${project.loader_version}"
     implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
 
-    // Dynamic runtime dimensions (bundled via Jar-in-Jar so players don't need a separate install)
+    // Dynamic runtime dimensions (bundled via Jar-in-Jar so players only need Fabric + Fabric API)
     implementation include("xyz.nucleoid:fantasy:${project.fantasy_version}")
-
-    // Animated entities & hero models (external required dependency)
-    implementation "com.geckolib:geckolib-fabric-26.4.1:${project.geckolib_version}"
 }
 
 loom {
@@ -53,14 +41,12 @@ processResources {
     inputs.property "version", project.version
     inputs.property "minecraft_version", project.minecraft_version
     inputs.property "loader_version", project.loader_version
-    inputs.property "geckolib_version", project.geckolib_version
 
     filesMatching("fabric.mod.json") {
         expand(
             "version": project.version,
             "minecraft_version": project.minecraft_version,
-            "loader_version": project.loader_version,
-            "geckolib_version": project.geckolib_version
+            "loader_version": project.loader_version
         )
     }
 }
