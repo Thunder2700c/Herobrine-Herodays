@@ -12,6 +12,7 @@ import com.incursion.entity.projectile.RiftBoltEntity;
 import com.incursion.item.CoalitionHornItem;
 import com.incursion.item.DistressBeaconItem;
 import com.incursion.item.RealityStabilizerItem;
+import com.incursion.item.RecallEmblemItem;
 import com.incursion.item.TacticalRelayItem;
 import net.fabricmc.fabric.api.creativetab.v1.FabricCreativeModeTab;
 import net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry;
@@ -49,6 +50,7 @@ public final class ModRegistry {
     public static Item TACTICAL_RELAY;
     public static Item REALITY_STABILIZER;
     public static Item COALITION_HORN;
+    public static Item RECALL_EMBLEM;
 
     // Earth-Prime Heroes
     public static EntityType<EarthPrimeHeroes.VanguardHeroEntity> HERO_VANGUARD;
@@ -147,6 +149,7 @@ public final class ModRegistry {
         TACTICAL_RELAY = registerItem("tactical_relay", TacticalRelayItem::new, new Item.Properties().stacksTo(1).rarity(Rarity.RARE));
         REALITY_STABILIZER = registerItem("reality_stabilizer", RealityStabilizerItem::new, new Item.Properties().stacksTo(1).rarity(Rarity.EPIC));
         COALITION_HORN = registerItem("coalition_horn", CoalitionHornItem::new, new Item.Properties().stacksTo(1).rarity(Rarity.EPIC));
+        RECALL_EMBLEM = registerItem("recall_emblem", RecallEmblemItem::new, new Item.Properties().stacksTo(1).rarity(Rarity.EPIC));
 
         // Heroes
         HERO_VANGUARD = registerEntity("hero_vanguard", EarthPrimeHeroes.VanguardHeroEntity::new, MobCategory.CREATURE, 0.6f, 1.95f, true);
@@ -216,6 +219,7 @@ public final class ModRegistry {
                     out.accept(TACTICAL_RELAY);
                     out.accept(REALITY_STABILIZER);
                     out.accept(COALITION_HORN);
+                    out.accept(RECALL_EMBLEM);
                 })
                 .build()
         );

@@ -184,7 +184,11 @@ public final class RecruitmentDirector {
         }
         if (ws.allPrimeRecruited()) {
             player.getInventory().add(new ItemStack(ModRegistry.REALITY_STABILIZER));
+            var adv = server.getAdvancements().get(net.minecraft.resources.Identifier.fromNamespaceAndPath("incursion", "squad_assembled"));
             for (ServerPlayer sp : server.getPlayerList().getPlayers()) {
+                if (adv != null) {
+                    sp.getAdvancements().award(adv, "assembled_squad");
+                }
                 sp.sendSystemMessage(Component.literal("§b§lEarth-Prime Assembled (4/4)! §r§dTake the Reality Stabilizer Core to the Incursion Rift Anchor."));
             }
         }

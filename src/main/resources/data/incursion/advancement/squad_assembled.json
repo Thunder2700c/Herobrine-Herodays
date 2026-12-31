@@ -1,0 +1,28 @@
+{
+  "parent": "incursion:final_incursion",
+  "display": {
+    "icon": {
+      "id": "incursion:distress_beacon"
+    },
+    "title": {
+      "text": "Issue #2: Assemble Earth-Prime"
+    },
+    "description": {
+      "text": "Recruit all four Earth-Prime heroes before the worlds collide."
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "assembled_squad": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "requirements": [
+    [
+      "assembled_squad"
+    ]
+  ]
+}

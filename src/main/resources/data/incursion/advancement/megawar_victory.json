@@ -1,0 +1,28 @@
+{
+  "parent": "incursion:clash_truce",
+  "display": {
+    "icon": {
+      "id": "incursion:coalition_horn"
+    },
+    "title": {
+      "text": "Issue #4: God Emperor Fallen"
+    },
+    "description": {
+      "text": "Unite Earth-Prime and Earth-B to defeat Overcharged Prime Herobrine."
+    },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "defeated_prime": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "requirements": [
+    [
+      "defeated_prime"
+    ]
+  ]
+}

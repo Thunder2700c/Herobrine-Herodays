@@ -15,14 +15,18 @@ import com.incursion.state.IncursionWorldState;
 import java.util.List;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.advancements.AdvancementHolder;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -37,7 +41,10 @@ import net.minecraft.world.phys.AABB;
  * Stage 3: Prime Herobrine Overcharged + 8-hero Coalition Horn Combined Ultimate.
  */
 public final class MegawarWaveDirector {
+    private static final Identifier ADV_VICTORY =
+        Identifier.fromNamespaceAndPath("incursion", "megawar_victory");
     private static int spawnCooldown = 20;
+    private static int hazardCooldown = 140;
     private static boolean stage2DualSpawned = false;
     private static boolean stage3BossSpawned = false;
 
@@ -95,17 +102,24 @@ public final class MegawarWaveDirector {
         ws.setSkyMood(3);
         ws.setPausedStandby(false);
         spawnCooldown = 10;
+        hazardCooldown = 120;
         stage2DualSpawned = false;
         stage3BossSpawned = false;
 
         // Ensure all 8 Coalition heroes exist
         ensureAllEightCoalitionHeroes(conv);
 
-        RpgManager.sendBossBanner(server, "INCURSION SEVERED", "BOTH REALITIES ENDURE", 0xFFE680, 120);
         for (ServerPlayer sp : server.getPlayerList().getPlayers()) {
             if (!sp.getInventory().contains(new ItemStack(ModRegistry.COALITION_HORN))) {
                 sp.getInventory().add(new ItemStack(ModRegistry.COALITION_HORN));
             }
+            ServerPlayNetworking.send(sp, new IncursionPackets.ComicCaptionPayload(
+                "ISSUE #4: STAGE 1 — HOLD THE LINE",
+                "NARRATOR",
+                "Eight heroes. One shattered throne. Deplete the Buff Villager & Tobi horde until the Barons descend!",
+                0xFFD24D,
+                110
+            ));
             sp.sendSystemMessage(Component.literal("§6§l[ACT IV — ENDGAME MEGAWAR] §r§fStage 1: Hold the Line! (§e" + total + " §fhostiles remaining)"));
         }
         conv.playSound(null, 0, ArenaStructurePlacer.ARENA_Y + 2, 0, SoundEvents.ENDER_DRAGON_GROWL, SoundSource.HOSTILE, 2.0f, 0.5f);
@@ -140,18 +154,55 @@ public final class MegawarWaveDirector {
                 stage2DualSpawned = true;
                 spawnDualVariants(conv);
                 RpgManager.sendBossBanner(server, "CHRONO & PHANTOM", "TWIN BARONS OF BATTLEWORLD", 0xC85CFF, 85);
+                for (ServerPlayer sp : server.getPlayerList().getPlayers()) {
+                    ServerPlayNetworking.send(sp, new IncursionPackets.ComicCaptionPayload(
+                        "ISSUE #4: BARONS OF BATTLEWORLD",
+                        "CHRONO & PHANTOM",
+                        "Time fractures and shadows multiply. None leave this arena unbroken.",
+                        0xC85CFF,
+                        95
+                    ));
+                }
                 broadcast(server, "§d§lChrono-Brine & Phantom-Brine enter the arena!");
             }
             if (ws.allVariantsDefeated()) {
                 ws.setMegawarStage(3);
                 spawnStage3OverchargedPrime(server, conv);
             } else {
-                // Keep modest army pressure during Stage 2
+                tickBaronHazards(conv, ws);
                 tickWaveSpawner(conv, ws, 10);
             }
         } else if (stage == 3) {
             if (!stage3BossSpawned) {
                 spawnStage3OverchargedPrime(server, conv);
+            }
+        }
+    }
+
+    private static void tickBaronHazards(ServerLevel conv, IncursionWorldState ws) {
+        if (--hazardCooldown > 0) {
+            return;
+        }
+        hazardCooldown = 140;
+        if (!ws.isVariantDefeated(0)) {
+            // Dread-Brine (Doctor Doom) hazard: volcanic fissure flare under players
+            for (ServerPlayer sp : conv.players()) {
+                conv.sendParticles(ParticleTypes.FLAME, sp.getX(), sp.getY() + 0.2, sp.getZ(), 18, 1.4, 0.2, 1.4, 0.04);
+                conv.sendParticles(ParticleTypes.LAVA, sp.getX(), sp.getY() + 0.3, sp.getZ(), 8, 1.0, 0.3, 1.0, 0.05);
+            }
+            conv.playSound(null, 0, ArenaStructurePlacer.ARENA_Y + 1, 0, SoundEvents.GENERIC_EXPLODE.value(), SoundSource.HOSTILE, 0.8f, 0.65f);
+        } else if (!ws.isVariantDefeated(1)) {
+            // Chrono-Brine hazard: temporal slow pulse
+            for (ServerPlayer sp : conv.players()) {
+                sp.addEffect(new MobEffectInstance(MobEffects.SLOWNESS, 40, 0));
+                conv.sendParticles(ParticleTypes.SOUL_FIRE_FLAME, sp.getX(), sp.getY() + 0.8, sp.getZ(), 14, 1.8, 0.6, 1.8, 0.02);
+            }
+            conv.playSound(null, 0, ArenaStructurePlacer.ARENA_Y + 1, 0, SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.HOSTILE, 1.0f, 0.8f);
+        } else if (!ws.isVariantDefeated(2)) {
+            // Phantom-Brine hazard: spectral sky flicker
+            for (ServerPlayer sp : conv.players()) {
+                ServerPlayNetworking.send(sp, new IncursionPackets.AtmospherePayload(3, 1.0f, 22));
+                conv.sendParticles(ParticleTypes.REVERSE_PORTAL, sp.getX(), sp.getY() + 1.0, sp.getZ(), 14, 1.5, 0.8, 1.5, 0.08);
             }
         }
     }
@@ -202,6 +253,15 @@ public final class MegawarWaveDirector {
         dread.snapTo(0.5, ArenaStructurePlacer.ARENA_Y + 2.0, -18.0, 0, 0);
         conv.addFreshEntity(dread);
         conv.sendParticles(ParticleTypes.EXPLOSION, 0.5, ArenaStructurePlacer.ARENA_Y + 2.0, -18.0, 5, 1.0, 1.0, 1.0, 0.05);
+        for (ServerPlayer sp : conv.players()) {
+            ServerPlayNetworking.send(sp, new IncursionPackets.ComicCaptionPayload(
+                "ISSUE #4: BARON OF ASH",
+                "DREAD-BRINE (DOOM)",
+                "Doom does not share reality with weaklings. Kneel — or be cinder.",
+                0xFF3333,
+                95
+            ));
+        }
     }
 
     private static void spawnDualVariants(ServerLevel conv) {
@@ -221,6 +281,15 @@ public final class MegawarWaveDirector {
         prime.snapTo(0.5, ArenaStructurePlacer.ARENA_Y + 2.0, 0.5, 0, 0);
         conv.addFreshEntity(prime);
         RpgManager.sendBossBanner(server, "PRIME HEROBRINE", "GOD EMPEROR OF THE FINAL INCURSION", 0xFFD24D, 100);
+        for (ServerPlayer sp : server.getPlayerList().getPlayers()) {
+            ServerPlayNetworking.send(sp, new IncursionPackets.ComicCaptionPayload(
+                "ISSUE #4: FINALE",
+                "PRIME HEROBRINE",
+                "ENOUGH! I will carve a universe out of your ashes!",
+                0xFF1F4E,
+                100
+            ));
+        }
         broadcast(server, "§4§l[STAGE 3 — PRIME HEROBRINE OVERCHARGED] §r§cCharge the Coalition Horn to shatter his rift shield!");
         conv.playSound(null, 0, ArenaStructurePlacer.ARENA_Y + 2, 0, SoundEvents.ENDER_DRAGON_GROWL, SoundSource.HOSTILE, 2.0f, 0.5f);
     }
@@ -262,6 +331,13 @@ public final class MegawarWaveDirector {
         }
         for (ServerPlayer sp : conv.players()) {
             ServerPlayNetworking.send(sp, new IncursionPackets.VisualPulsePayload(0xFFD24D, 35));
+            ServerPlayNetworking.send(sp, new IncursionPackets.ComicCaptionPayload(
+                "COALITION ULTIMATE",
+                "ALL EIGHT HEROES",
+                "Together — BREAK HIM!",
+                0xFFD24D,
+                65
+            ));
             sp.sendSystemMessage(Component.literal("§6§l[COALITION ULTIMATE] §r§eAll 8 heroes unleash a synchronized strike!"));
         }
         conv.playSound(null, caller.blockPosition(), SoundEvents.BEACON_ACTIVATE, SoundSource.PLAYERS, 2.0f, 0.8f);
@@ -280,13 +356,28 @@ public final class MegawarWaveDirector {
             chest.setItem(1, new ItemStack(Items.ENCHANTED_GOLDEN_APPLE, 3));
             chest.setItem(2, new ItemStack(Items.NETHER_STAR, 2));
             chest.setItem(3, new ItemStack(Items.DIAMOND_BLOCK, 2));
+            chest.setItem(4, new ItemStack(ModRegistry.RECALL_EMBLEM, 1));
         }
+        AdvancementHolder adv = server.getAdvancements().get(ADV_VICTORY);
         RpgManager.sendBossBanner(server, "INCURSION SEVERED", "BOTH REALITIES ENDURE", 0xFFE680, 120);
         for (ServerPlayer sp : server.getPlayerList().getPlayers()) {
+            if (adv != null) {
+                sp.getAdvancements().award(adv, "defeated_prime");
+            }
+            if (!sp.getInventory().contains(new ItemStack(ModRegistry.RECALL_EMBLEM))) {
+                sp.getInventory().add(new ItemStack(ModRegistry.RECALL_EMBLEM));
+            }
             ServerPlayNetworking.send(sp, new IncursionPackets.AtmospherePayload(4, 1.0f, 50));
             ServerPlayNetworking.send(sp, new IncursionPackets.VisualPulsePayload(0xFFF0A6, 50));
-            sp.sendSystemMessage(Component.literal("§a§l[VICTORY] §r§ePrime Herobrine has fallen. Earth-B salutes and prepares to return home!"));
-            sp.sendSystemMessage(Component.literal("§bClaim the reward chest and interact with the center Rift Anchor to return to the Overworld."));
+            ServerPlayNetworking.send(sp, new IncursionPackets.ComicCaptionPayload(
+                "EPILOGUE: SECRET WARS",
+                "IRON SOVEREIGN (EARTH-B)",
+                "Our Earth owes you everything. Take this Recall Emblem — should the sky ever bleed again.",
+                0x38E8FF,
+                130
+            ));
+            sp.sendSystemMessage(Component.literal("§a§l[VICTORY] §r§ePrime Herobrine has fallen. Earth-B salutes and gifts you the Multiverse Recall Emblem!"));
+            sp.sendSystemMessage(Component.literal("§bClaim the reward chest and interact with the center Rift Anchor (or use the Emblem) to return home."));
         }
         // Earth-B farewell
         for (AbstractHeroEntity hero : conv.getEntitiesOfClass(AbstractHeroEntity.class, new AABB(-96, 0, -96, 96, 220, 96))) {
