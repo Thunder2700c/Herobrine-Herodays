@@ -229,11 +229,11 @@ public final class CutsceneDirector {
         player.teleportTo(ow, cx, cy, cz - 2.2, Set.of(), 180.0f, -6.0f, false);
         player.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, true);
 
-        // Apply REAL visible hurt flash + knockback + exact scripted HP drop (~42% damage!)
+        // Apply REAL visible hurt flash + knockback + scripted opening damage (10 hearts -> 7 hearts!)
         scriptedHitAllowed = true;
         try {
-            prime.hurtServer(ow, ow.damageSources().playerAttack(player), 12.0f);
-            float woundedHp = Math.max(prime.getMaxHealth() * 0.58f, 20.0f);
+            prime.hurtServer(ow, ow.damageSources().playerAttack(player), 4.0f);
+            float woundedHp = Math.min(14.0f, prime.getMaxHealth() * 0.70f);
             if (prime.getHealth() > woundedHp) {
                 prime.setHealth(woundedHp);
             }
@@ -283,7 +283,7 @@ public final class CutsceneDirector {
         // Ensure Skip still wounds Herobrine and positions player cleanly!
         if (prime != null && prime.isAlive()) {
             if (!prologueDamageApplied) {
-                float woundedHp = Math.max(prime.getMaxHealth() * 0.58f, 20.0f);
+                float woundedHp = Math.min(14.0f, prime.getMaxHealth() * 0.70f);
                 if (prime.getHealth() > woundedHp) {
                     prime.setHealth(woundedHp);
                 }

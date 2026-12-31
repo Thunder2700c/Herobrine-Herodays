@@ -16,6 +16,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.LightningBolt;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
@@ -34,6 +35,20 @@ public final class HerobrineEntities {
         public HerobrinePrimeEntity(EntityType<? extends HerobrinePrimeEntity> type, Level level) {
             super(type, level);
             this.setPersistenceRequired();
+            applyActOneBalance();
+        }
+
+        private void applyActOneBalance() {
+            // Fair 10-heart (20 HP) opening / Act I catalyst encounter
+            var hp = this.getAttribute(Attributes.MAX_HEALTH);
+            if (hp != null) hp.setBaseValue(20.0);
+            var dmg = this.getAttribute(Attributes.ATTACK_DAMAGE);
+            if (dmg != null) dmg.setBaseValue(3.5);
+            var arm = this.getAttribute(Attributes.ARMOR);
+            if (arm != null) arm.setBaseValue(0.0);
+            var spd = this.getAttribute(Attributes.MOVEMENT_SPEED);
+            if (spd != null) spd.setBaseValue(0.26);
+            this.setHealth(20.0f);
         }
 
         public boolean isOvercharged() {
@@ -43,7 +58,17 @@ public final class HerobrineEntities {
         public void setOvercharged(boolean overcharged) {
             this.overcharged = overcharged;
             if (overcharged) {
+                var hp = this.getAttribute(Attributes.MAX_HEALTH);
+                if (hp != null) hp.setBaseValue(280.0);
+                var dmg = this.getAttribute(Attributes.ATTACK_DAMAGE);
+                if (dmg != null) dmg.setBaseValue(12.0);
+                var arm = this.getAttribute(Attributes.ARMOR);
+                if (arm != null) arm.setBaseValue(8.0);
+                var spd = this.getAttribute(Attributes.MOVEMENT_SPEED);
+                if (spd != null) spd.setBaseValue(0.33);
                 this.setHealth(this.getMaxHealth());
+            } else {
+                applyActOneBalance();
             }
         }
 
@@ -108,17 +133,17 @@ public final class HerobrineEntities {
         protected int performSpecialSkill(ServerLevel level, LivingEntity target) {
             int roll = random.nextInt(3);
             if (roll == 0) {
-                // True Java projectile volley: hurl 3 Rift Bolts toward target
+                // True Java projectile volley: hurl 3 Rift Bolts toward target (overcharged), 1 gentle bolt in Act I
                 Vec3 dir = target.position().add(0, target.getBbHeight() * 0.5, 0).subtract(getX(), getEyeY() - 0.15, getZ()).normalize();
                 int count = overcharged ? 3 : 1;
                 for (int i = 0; i < count; i++) {
-                    RiftBoltEntity bolt = new RiftBoltEntity(ModRegistry.RIFT_BOLT, level, this, overcharged ? 9.5f : 7.0f);
+                    RiftBoltEntity bolt = new RiftBoltEntity(ModRegistry.RIFT_BOLT, level, this, overcharged ? 9.5f : 3.0f);
                     double spread = (i - (count - 1) * 0.5) * 0.16;
-                    bolt.shoot(dir.x + spread, dir.y, dir.z - spread, 1.35f, 1.5f);
+                    bolt.shoot(dir.x + spread, dir.y, dir.z - spread, overcharged ? 1.35f : 1.0f, 1.5f);
                     level.addFreshEntity(bolt);
                 }
                 level.playSound(null, blockPosition(), SoundEvents.WARDEN_SONIC_CHARGE, SoundSource.HOSTILE, 0.9f, 1.3f);
-                return overcharged ? 55 : 80;
+                return overcharged ? 55 : 130;
             }
             if (roll == 1) {
                 // Sky lightning barrage near target
@@ -126,17 +151,17 @@ public final class HerobrineEntities {
                 bolt.snapTo(target.getX(), target.getY(), target.getZ());
                 bolt.setVisualOnly(true);
                 level.addFreshEntity(bolt);
-                target.hurtServer(level, this.damageSources().magic(), overcharged ? 11.0f : 7.0f);
+                target.hurtServer(level, this.damageSources().magic(), overcharged ? 11.0f : 3.0f);
                 level.sendParticles(ParticleTypes.REVERSE_PORTAL, target.getX(), target.getY() + 1.0, target.getZ(), 14, 0.6, 0.8, 0.6, 0.08);
-                return overcharged ? 65 : 95;
+                return overcharged ? 65 : 150;
             }
             // Rift blink rush
             Vec3 behind = target.position().add((random.nextDouble() - 0.5) * 4.0, 0.0, (random.nextDouble() - 0.5) * 4.0);
             this.teleportTo(behind.x, target.getY(), behind.z);
             level.sendParticles(ParticleTypes.PORTAL, getX(), getY() + 1.0, getZ(), 20, 0.5, 0.6, 0.5, 0.12);
-            target.hurtServer(level, this.damageSources().mobAttack(this), overcharged ? 12.0f : 8.0f);
+            target.hurtServer(level, this.damageSources().mobAttack(this), overcharged ? 12.0f : 3.5f);
             level.playSound(null, blockPosition(), SoundEvents.ENDER_DRAGON_GROWL, SoundSource.HOSTILE, 0.6f, 1.5f);
-            return overcharged ? 75 : 110;
+            return overcharged ? 75 : 165;
         }
     }
 

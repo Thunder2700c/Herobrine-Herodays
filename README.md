@@ -1,4 +1,4 @@
-# Herobrine: Herodays (`v1.2.1`)
+# Herobrine: Herodays (`v1.2.2`)
 
 A four-act *Doomsday / Secret Wars*-inspired multiverse incursion RPG mod for **Minecraft Java Edition `26.4.1`** (**Fabric + Fabric API only** — zero extra library downloads!).
 
@@ -8,7 +8,7 @@ When Herobrine reaches his final heart, he cancels death, fractures the Overworl
 1. Install **Fabric Loader `0.20.1`** for Minecraft Java **`26.4.1`**.
 2. Put **both** of these in `.minecraft/mods/`:
    - **Fabric API `0.170.1+26.4.1`**
-   - **`herobrine-herodays-1.2.1.jar`** *(Fantasy `0.8.5+26.4` is already bundled inside!)*
+   - **`herobrine-herodays-1.2.2.jar`** *(Fantasy `0.8.5+26.4` is already bundled inside!)*
 
 ## Key Features
 - **3D Volumetric VFX & Game-Feel (`v1.2.0` — zero extra library downloads!):**
@@ -47,4 +47,4 @@ When Herobrine reaches his final heart, he cancels death, fractures the Overworl
 ```bash
 ./gradlew build
 ```
-Output jar: `build/libs/herobrine-herodays-1.2.1.jar`.
+Output jar: `build/libs/herobrine-herodays-1.2.2.jar`.
