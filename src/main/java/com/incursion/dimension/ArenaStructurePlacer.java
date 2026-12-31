@@ -170,4 +170,50 @@ public final class ArenaStructurePlacer {
             overworld.setBlock(sitePos.offset(0, 1, 0), Blocks.BEACON.defaultBlockState(), Block.UPDATE_ALL);
         }
     }
+
+    /** Places a clean, dramatic ruined combat plaza for the opening Full-Netherite Herobrine cutscene. */
+    public static void buildPrologueShrine(ServerLevel overworld, BlockPos center) {
+        BlockState stone = Blocks.STONE_BRICKS.defaultBlockState();
+        BlockState deepslate = Blocks.DEEPSLATE_TILES.defaultBlockState();
+        BlockState obs = Blocks.CRYING_OBSIDIAN.defaultBlockState();
+        BlockState lantern = Blocks.SEA_LANTERN.defaultBlockState();
+        BlockState cracked = Blocks.CRACKED_STONE_BRICKS.defaultBlockState();
+
+        int r = 14;
+        for (int dx = -r; dx <= r; dx++) {
+            for (int dz = -r; dz <= r; dz++) {
+                double dist = Math.sqrt(dx * dx + dz * dz);
+                if (dist > r + 0.3) {
+                    continue;
+                }
+                int h = Math.abs(dx * 19 + dz * 29);
+                BlockState floor;
+                if (Math.abs(dist - 12.0) < 1.1 || Math.abs(dist - 5.5) < 0.7) {
+                    floor = obs;
+                } else if (dist < 2.2) {
+                    floor = h % 2 == 0 ? lantern : deepslate;
+                } else {
+                    floor = h % 5 == 0 ? cracked : (h % 3 == 0 ? deepslate : stone);
+                }
+                overworld.setBlock(center.offset(dx, -1, dz), floor, Block.UPDATE_ALL);
+                overworld.setBlock(center.offset(dx, -2, dz), deepslate, Block.UPDATE_CLIENTS);
+                for (int y = 0; y <= 10; y++) {
+                    BlockPos p = center.offset(dx, y, dz);
+                    if (!overworld.getBlockState(p).isAir()) {
+                        overworld.setBlock(p, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+                    }
+                }
+            }
+        }
+        // 4 outer ruined monolith pillars framing cinematic sightlines
+        int[][] pillars = {{-10, -8}, {10, -8}, {-10, 8}, {10, 8}};
+        for (int i = 0; i < pillars.length; i++) {
+            int px = pillars[i][0];
+            int pz = pillars[i][1];
+            int ph = (i % 2 == 0) ? 5 : 4;
+            for (int y = 0; y <= ph; y++) {
+                overworld.setBlock(center.offset(px, y, pz), y == ph ? lantern : obs, Block.UPDATE_ALL);
+            }
+        }
+    }
 }

@@ -3,6 +3,7 @@ package com.incursion;
 import com.incursion.client.IncursionClientState;
 import com.incursion.client.hud.IncursionHudOverlay;
 import com.incursion.client.render.IncursionHumanoidRenderer;
+import com.incursion.client.screen.CutsceneScreen;
 import com.incursion.client.screen.SanctuaryScreen;
 import com.incursion.client.screen.SquadCommandScreen;
 import com.incursion.network.IncursionPackets;
@@ -63,8 +64,11 @@ public class IncursionClientMod implements ClientModInitializer {
             new KeyMapping("key.incursion.dodge", InputConstants.KEY_V, KeyMapping.Category.MOVEMENT)
         );
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if (IncursionClientState.isCameraOverridden()) {
+                IncursionClientState.tickClient();
+            }
             while (dodgeKey.consumeClick()) {
-                if (client.player != null && client.gui.screen() == null) {
+                if (client.player != null && client.gui.screen() == null && !IncursionClientState.isCameraOverridden()) {
                     var look = client.player.getLookAngle();
                     ClientPlayNetworking.send(new IncursionPackets.DodgeRollPayload((float) look.x, (float) look.z));
                 }
@@ -92,6 +96,22 @@ public class IncursionClientMod implements ClientModInitializer {
         );
         ClientPlayNetworking.registerGlobalReceiver(IncursionPackets.OpenSquadScreenPayload.TYPE, (payload, ctx) ->
             ctx.client().execute(() -> ctx.client().gui.setScreen(new SquadCommandScreen(payload.heroes())))
+        );
+        ClientPlayNetworking.registerGlobalReceiver(IncursionPackets.CutsceneFramePayload.TYPE, (payload, ctx) ->
+            ctx.client().execute(() -> {
+                IncursionClientState.applyCutsceneFrame(payload);
+                if (!(ctx.client().gui.screen() instanceof CutsceneScreen)) {
+                    ctx.client().gui.setScreen(new CutsceneScreen());
+                }
+            })
+        );
+        ClientPlayNetworking.registerGlobalReceiver(IncursionPackets.CutsceneEndPayload.TYPE, (payload, ctx) ->
+            ctx.client().execute(() -> {
+                IncursionClientState.endCutscene(payload.easeOutTicks());
+                if (ctx.client().gui.screen() instanceof CutsceneScreen) {
+                    ctx.client().gui.setScreen(null);
+                }
+            })
         );
 
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(IncursionMod.MOD_ID, "hud"), new IncursionHudOverlay());

@@ -12,6 +12,8 @@ import com.incursion.registry.ModRegistry;
 import com.incursion.rpg.RpgManager;
 import com.incursion.state.IncursionPhase;
 import com.incursion.state.IncursionWorldState;
+import com.incursion.story.CutsceneDirector;
+import com.incursion.story.StoryLockManager;
 import java.util.ArrayList;
 import java.util.List;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -98,6 +100,7 @@ public final class RecruitmentDirector {
                 0x54D954, 100
             ));
         } else if (heroIndex == 1) {
+            StoryLockManager.ensureRedstoneForSite1(player);
             ServerPlayNetworking.send(player, new IncursionPackets.ComicCaptionPayload(
                 "ISSUE #2: SIGNAL SITE #2", "APEX MK",
                 "Suit's dead. Feed 3 Redstone Dust into the Arc Relay before those walkers tear it apart.",
@@ -136,6 +139,7 @@ public final class RecruitmentDirector {
             }
         }
         overworld.addFreshEntity(hero);
+        CutsceneDirector.startRecruitIntro(overworld.getServer(), player, heroIndex, hero);
     }
 
     public static void completeRecruitment(MinecraftServer server, ServerLevel overworld, ServerPlayer player, int heroIndex, BlockPos site) {

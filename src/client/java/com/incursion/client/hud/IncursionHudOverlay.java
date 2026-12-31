@@ -14,13 +14,15 @@ import java.util.List;
 public final class IncursionHudOverlay implements HudElement {
     @Override
     public void update(DeltaTracker deltaTracker) {
-        IncursionClientState.tickClient();
+        if (!IncursionClientState.isCameraOverridden()) {
+            IncursionClientState.tickClient();
+        }
     }
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor g) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null) {
+        if (mc.player == null || IncursionClientState.isCutsceneActive()) {
             return;
         }
         int sw = mc.getWindow().getGuiScaledWidth();

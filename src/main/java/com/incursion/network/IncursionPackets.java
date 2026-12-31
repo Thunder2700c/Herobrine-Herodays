@@ -22,9 +22,12 @@ public final class IncursionPackets {
         PayloadTypeRegistry.clientboundPlay().register(ComicCaptionPayload.TYPE, ComicCaptionPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(BossBannerPayload.TYPE, BossBannerPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(OpenSanctuaryPayload.TYPE, OpenSanctuaryPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(CutsceneFramePayload.TYPE, CutsceneFramePayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(CutsceneEndPayload.TYPE, CutsceneEndPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(SquadCommandPayload.TYPE, SquadCommandPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(DodgeRollPayload.TYPE, DodgeRollPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(SanctuaryActionPayload.TYPE, SanctuaryActionPayload.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(CutsceneActionPayload.TYPE, CutsceneActionPayload.CODEC);
     }
 
     public record AtmospherePayload(int skyMood, float intensity, int flashTicks) implements CustomPacketPayload {
@@ -313,6 +316,110 @@ public final class IncursionPackets {
                 buf.writeVarInt(payload.heroIndex);
             },
             buf -> new SquadCommandPayload(buf.readVarInt(), buf.readVarInt())
+        );
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    /** Genshin-style cutscene camera shot + speaker dialogue + optional 2-way branching choices. */
+    public record CutsceneFramePayload(
+        String cutsceneId,
+        int lineIndex,
+        String speaker,
+        String roleTag,
+        String body,
+        int accentRgb,
+        String choiceA,
+        String choiceB,
+        float camStartX, float camStartY, float camStartZ,
+        float camEndX, float camEndY, float camEndZ,
+        float lookStartX, float lookStartY, float lookStartZ,
+        float lookEndX, float lookEndY, float lookEndZ,
+        int durationTicks,
+        boolean awaitInput,
+        boolean canSkip,
+        int fadeInTicks
+    ) implements CustomPacketPayload {
+        public static final CustomPacketPayload.Type<CutsceneFramePayload> TYPE =
+            new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(MOD_ID, "cutscene_frame"));
+
+        public static final StreamCodec<RegistryFriendlyByteBuf, CutsceneFramePayload> CODEC = StreamCodec.of(
+            (buf, p) -> {
+                buf.writeUtf(p.cutsceneId, 48);
+                buf.writeVarInt(p.lineIndex);
+                buf.writeUtf(p.speaker, 48);
+                buf.writeUtf(p.roleTag, 48);
+                buf.writeUtf(p.body, 220);
+                buf.writeInt(p.accentRgb);
+                buf.writeUtf(p.choiceA, 96);
+                buf.writeUtf(p.choiceB, 96);
+                buf.writeFloat(p.camStartX); buf.writeFloat(p.camStartY); buf.writeFloat(p.camStartZ);
+                buf.writeFloat(p.camEndX); buf.writeFloat(p.camEndY); buf.writeFloat(p.camEndZ);
+                buf.writeFloat(p.lookStartX); buf.writeFloat(p.lookStartY); buf.writeFloat(p.lookStartZ);
+                buf.writeFloat(p.lookEndX); buf.writeFloat(p.lookEndY); buf.writeFloat(p.lookEndZ);
+                buf.writeVarInt(p.durationTicks);
+                buf.writeBoolean(p.awaitInput);
+                buf.writeBoolean(p.canSkip);
+                buf.writeVarInt(p.fadeInTicks);
+            },
+            buf -> new CutsceneFramePayload(
+                buf.readUtf(48),
+                buf.readVarInt(),
+                buf.readUtf(48),
+                buf.readUtf(48),
+                buf.readUtf(220),
+                buf.readInt(),
+                buf.readUtf(96),
+                buf.readUtf(96),
+                buf.readFloat(), buf.readFloat(), buf.readFloat(),
+                buf.readFloat(), buf.readFloat(), buf.readFloat(),
+                buf.readFloat(), buf.readFloat(), buf.readFloat(),
+                buf.readFloat(), buf.readFloat(), buf.readFloat(),
+                buf.readVarInt(),
+                buf.readBoolean(),
+                buf.readBoolean(),
+                buf.readVarInt()
+            )
+        );
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    public record CutsceneEndPayload(String cutsceneId, int easeOutTicks) implements CustomPacketPayload {
+        public static final CustomPacketPayload.Type<CutsceneEndPayload> TYPE =
+            new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(MOD_ID, "cutscene_end"));
+
+        public static final StreamCodec<RegistryFriendlyByteBuf, CutsceneEndPayload> CODEC = StreamCodec.of(
+            (buf, p) -> {
+                buf.writeUtf(p.cutsceneId, 48);
+                buf.writeVarInt(p.easeOutTicks);
+            },
+            buf -> new CutsceneEndPayload(buf.readUtf(48), buf.readVarInt())
+        );
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    /** action: 0 = next line, 1 = pick choice (choiceIndex = 0/1), 2 = skip cutscene */
+    public record CutsceneActionPayload(int action, int choiceIndex) implements CustomPacketPayload {
+        public static final CustomPacketPayload.Type<CutsceneActionPayload> TYPE =
+            new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(MOD_ID, "cutscene_action"));
+
+        public static final StreamCodec<RegistryFriendlyByteBuf, CutsceneActionPayload> CODEC = StreamCodec.of(
+            (buf, p) -> {
+                buf.writeVarInt(p.action);
+                buf.writeVarInt(p.choiceIndex);
+            },
+            buf -> new CutsceneActionPayload(buf.readVarInt(), buf.readVarInt())
         );
 
         @Override

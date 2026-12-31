@@ -42,6 +42,10 @@ public class IncursionWorldState extends SavedData {
         BlockPos.CODEC.optionalFieldOf("anchor_pos", BlockPos.ZERO).forGetter(s -> s.anchorPos),
         Codec.BOOL.optionalFieldOf("anchor_placed", false).forGetter(s -> s.anchorPlaced),
         Codec.INT.optionalFieldOf("run_counter", 0).forGetter(s -> s.runCounter),
+        Codec.BOOL.optionalFieldOf("story_locked", true).forGetter(s -> s.storyLocked),
+        Codec.BOOL.optionalFieldOf("prologue_done", false).forGetter(s -> s.prologueDone),
+        BlockPos.CODEC.optionalFieldOf("prologue_center", BlockPos.ZERO).forGetter(s -> s.prologueCenter),
+        Codec.INT.optionalFieldOf("last_choice", -1).forGetter(s -> s.lastDialogueChoice),
         BATTLE_CODEC.optionalFieldOf("battle", BattleSnapshot.DEFAULT).forGetter(IncursionWorldState::snapshotBattle)
     ).apply(instance, IncursionWorldState::new));
 
@@ -89,6 +93,10 @@ public class IncursionWorldState extends SavedData {
     private int teamUpCharge = 0;
     private int skyMood = 0;
     private int runCounter = 0;
+    private boolean storyLocked = true;
+    private boolean prologueDone = false;
+    private BlockPos prologueCenter = BlockPos.ZERO;
+    private int lastDialogueChoice = -1;
     private int essence = 0;
     private int vitalityLevel = 0;
     private int mightLevel = 0;
@@ -106,6 +114,10 @@ public class IncursionWorldState extends SavedData {
         BlockPos anchorPos,
         boolean anchorPlaced,
         int runCounter,
+        boolean storyLocked,
+        boolean prologueDone,
+        BlockPos prologueCenter,
+        int lastDialogueChoice,
         BattleSnapshot battle
     ) {
         this.phase = IncursionPhase.byIndex(phaseIndex);
@@ -115,6 +127,10 @@ public class IncursionWorldState extends SavedData {
         this.anchorPos = anchorPos;
         this.anchorPlaced = anchorPlaced;
         this.runCounter = runCounter;
+        this.storyLocked = storyLocked;
+        this.prologueDone = prologueDone;
+        this.prologueCenter = prologueCenter;
+        this.lastDialogueChoice = lastDialogueChoice;
         this.convergenceOpen = battle.convergenceOpen();
         this.pausedStandby = battle.pausedStandby();
         this.stabilizerProgress = battle.stabilizerProgress();
@@ -341,6 +357,42 @@ public class IncursionWorldState extends SavedData {
         return runCounter;
     }
 
+    public boolean isStoryLocked() {
+        return storyLocked;
+    }
+
+    public void setStoryLocked(boolean storyLocked) {
+        this.storyLocked = storyLocked;
+        setDirty();
+    }
+
+    public boolean isPrologueDone() {
+        return prologueDone;
+    }
+
+    public void setPrologueDone(boolean prologueDone) {
+        this.prologueDone = prologueDone;
+        setDirty();
+    }
+
+    public BlockPos getPrologueCenter() {
+        return prologueCenter;
+    }
+
+    public void setPrologueCenter(BlockPos prologueCenter) {
+        this.prologueCenter = prologueCenter.immutable();
+        setDirty();
+    }
+
+    public int getLastDialogueChoice() {
+        return lastDialogueChoice;
+    }
+
+    public void setLastDialogueChoice(int lastDialogueChoice) {
+        this.lastDialogueChoice = lastDialogueChoice;
+        setDirty();
+    }
+
     public int getEssence() {
         return essence;
     }
@@ -408,6 +460,10 @@ public class IncursionWorldState extends SavedData {
         this.variantsDefeatedMask = 0;
         this.teamUpCharge = 0;
         this.skyMood = 0;
+        this.storyLocked = true;
+        this.prologueDone = false;
+        this.prologueCenter = BlockPos.ZERO;
+        this.lastDialogueChoice = -1;
         setDirty();
     }
 }

@@ -12,6 +12,7 @@ import com.incursion.registry.ModRegistry;
 import com.incursion.rpg.RpgManager;
 import com.incursion.state.IncursionPhase;
 import com.incursion.state.IncursionWorldState;
+import com.incursion.story.CutsceneDirector;
 import java.util.List;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -123,6 +124,7 @@ public final class MegawarWaveDirector {
             sp.sendSystemMessage(Component.literal("§6§l[ACT IV — ENDGAME MEGAWAR] §r§fStage 1: Hold the Line! (§e" + total + " §fhostiles remaining)"));
         }
         conv.playSound(null, 0, ArenaStructurePlacer.ARENA_Y + 2, 0, SoundEvents.ENDER_DRAGON_GROWL, SoundSource.HOSTILE, 2.0f, 0.5f);
+        CutsceneDirector.startMegawarReveal(server, conv);
     }
 
     public static void tick(MinecraftServer server) {
@@ -292,6 +294,7 @@ public final class MegawarWaveDirector {
         }
         broadcast(server, "§4§l[STAGE 3 — PRIME HEROBRINE OVERCHARGED] §r§cCharge the Coalition Horn to shatter his rift shield!");
         conv.playSound(null, 0, ArenaStructurePlacer.ARENA_Y + 2, 0, SoundEvents.ENDER_DRAGON_GROWL, SoundSource.HOSTILE, 2.0f, 0.5f);
+        CutsceneDirector.startMegawarReveal(server, conv);
     }
 
     public static void triggerCombinedUltimate(ServerLevel conv, ServerPlayer caller) {
@@ -379,16 +382,18 @@ public final class MegawarWaveDirector {
             sp.sendSystemMessage(Component.literal("§a§l[VICTORY] §r§ePrime Herobrine has fallen. Earth-B salutes and gifts you the Multiverse Recall Emblem!"));
             sp.sendSystemMessage(Component.literal("§bClaim the reward chest and interact with the center Rift Anchor (or use the Emblem) to return home."));
         }
-        // Earth-B farewell
-        for (AbstractHeroEntity hero : conv.getEntitiesOfClass(AbstractHeroEntity.class, new AABB(-96, 0, -96, 96, 220, 96))) {
-            if (hero.isEarthB()) {
-                conv.sendParticles(ParticleTypes.END_ROD, hero.getX(), hero.getY() + 1.0, hero.getZ(), 20, 0.4, 0.6, 0.4, 0.1);
-                hero.discard();
+        // Run golden dawn Epilogue cutscene BEFORE dismissing Earth-B and deleting the arena!
+        CutsceneDirector.startEpilogueVictory(server, conv, () -> {
+            for (AbstractHeroEntity hero : conv.getEntitiesOfClass(AbstractHeroEntity.class, new AABB(-96, 0, -96, 96, 220, 96))) {
+                if (hero.isEarthB()) {
+                    conv.sendParticles(ParticleTypes.END_ROD, hero.getX(), hero.getY() + 1.0, hero.getZ(), 20, 0.4, 0.6, 0.4, 0.1);
+                    hero.discard();
+                }
             }
-        }
-        if (IncursionConfig.get().delete_temporary_arena_on_victory) {
-            ConvergenceDimensionManager.deleteOrClose(server, true);
-        }
+            if (IncursionConfig.get().delete_temporary_arena_on_victory) {
+                ConvergenceDimensionManager.deleteOrClose(server, true);
+            }
+        });
     }
 
     private static void ensureAllEightCoalitionHeroes(ServerLevel conv) {

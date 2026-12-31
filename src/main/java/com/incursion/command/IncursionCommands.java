@@ -11,6 +11,8 @@ import com.incursion.network.IncursionPackets;
 import com.incursion.registry.ModRegistry;
 import com.incursion.state.IncursionPhase;
 import com.incursion.state.IncursionWorldState;
+import com.incursion.story.CutsceneDirector;
+import com.mojang.brigadier.arguments.BoolArgumentType;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -70,9 +72,39 @@ public final class IncursionCommands {
                         ctx.getSource().sendSuccess(() -> Component.literal("§eCoalition Team-Up Charge set to 100%!"), true);
                         return 1;
                     }))
+                .then(Commands.literal("replay_prologue")
+                    .executes(ctx -> {
+                        ServerPlayer sp = ctx.getSource().getPlayerOrException();
+                        MinecraftServer server = ctx.getSource().getServer();
+                        CutsceneDirector.endCurrentCutscene(server);
+                        FinalBreathHandler.clear();
+                        IncursionWorldState ws = IncursionWorldState.get(server.overworld());
+                        ws.setPhase(IncursionPhase.DORMANT);
+                        ws.setStoryLocked(true);
+                        ws.setPrologueDone(false);
+                        CutsceneDirector.startPrologue(server, sp);
+                        ctx.getSource().sendSuccess(() -> Component.literal("§dReplaying Full Netherite Prologue Cutscene!"), true);
+                        return 1;
+                    }))
+                .then(Commands.literal("story_lock")
+                    .then(Commands.argument("enabled", BoolArgumentType.bool())
+                        .executes(ctx -> {
+                            boolean enabled = BoolArgumentType.getBool(ctx, "enabled");
+                            MinecraftServer server = ctx.getSource().getServer();
+                            IncursionWorldState.get(server.overworld()).setStoryLocked(enabled);
+                            var mode = enabled ? net.minecraft.world.level.GameType.ADVENTURE : net.minecraft.world.level.GameType.SURVIVAL;
+                            for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+                                if (!p.isCreative() && !p.isSpectator()) {
+                                    p.setGameMode(mode);
+                                }
+                            }
+                            ctx.getSource().sendSuccess(() -> Component.literal("§b[incursion] Story Lock set to §f" + enabled), true);
+                            return 1;
+                        })))
                 .then(Commands.literal("reset")
                     .executes(ctx -> {
                         MinecraftServer server = ctx.getSource().getServer();
+                        CutsceneDirector.endCurrentCutscene(server);
                         FinalBreathHandler.clear();
                         IncursionTickHandler.clearBossBars();
                         ConvergenceDimensionManager.deleteOrClose(server, true);

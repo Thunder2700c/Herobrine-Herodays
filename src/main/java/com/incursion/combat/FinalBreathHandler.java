@@ -7,6 +7,7 @@ import com.incursion.network.IncursionPackets;
 import com.incursion.registry.ModRegistry;
 import com.incursion.state.IncursionPhase;
 import com.incursion.state.IncursionWorldState;
+import com.incursion.story.CutsceneDirector;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -124,21 +125,15 @@ public final class FinalBreathHandler {
         ws.setPhase(IncursionPhase.INCURSION_ACTIVE);
         ws.setSkyMood(1);
 
-        // Beat 1: Expanding shockwave ring + time-stop rumble + Issue #1 opening panel
+        // Beat 1: Expanding shockwave ring + time-stop rumble + Genshin Final Breath cutscene
         emitRing(sl, herobrine.getX(), herobrine.getY() + 0.5, herobrine.getZ(), 5.0, 28);
+        CutsceneDirector.startFinalBreathCutscene(server, herobrine);
         for (ServerPlayer player : sl.players()) {
             if (player.distanceToSqr(herobrine) <= 32.0 * 32.0) {
                 player.knockback(1.6, herobrine.getX() - player.getX(), herobrine.getZ() - player.getZ(), sl.damageSources().magic(), 0.0f);
             }
             ServerPlayNetworking.send(player, new IncursionPackets.AtmospherePayload(1, 1.0f, 32));
             ServerPlayNetworking.send(player, new IncursionPackets.VisualPulsePayload(0xFF1F4E, 18));
-            ServerPlayNetworking.send(player, new IncursionPackets.ComicCaptionPayload(
-                "ISSUE #1: THE FINAL INCURSION",
-                "NARRATOR",
-                "Two worlds drift out of alignment. Above your heads, reality begins to bleed.",
-                0xFFD24D,
-                75
-            ));
         }
         sl.sendParticles(ParticleTypes.EXPLOSION, herobrine.getX(), herobrine.getY() + 1.0, herobrine.getZ(), 6, 1.2, 1.0, 1.2, 0.1);
         sl.playSound(null, herobrine.blockPosition(), SoundEvents.WITHER_SPAWN, SoundSource.HOSTILE, 1.4f, 0.65f);
@@ -190,6 +185,7 @@ public final class FinalBreathHandler {
     }
 
     public static void completeIncursionTransition(MinecraftServer server, ServerLevel overworld, BlockPos origin) {
+        CutsceneDirector.endCurrentCutscene(server);
         IncursionWorldState ws = IncursionWorldState.get(overworld);
         // Place towering Incursion Rift Anchor monument ~240 blocks from origin
         int ax = origin.getX() + 240;

@@ -32,6 +32,30 @@ public final class IncursionClientState {
     public static float stamina = 100f;
     public static float maxStamina = 100f;
 
+    // Genshin-style Cutscene Camera & Dialogue state
+    private static boolean cutsceneActive = false;
+    public static String cutsceneId = "";
+    public static String cutSpeaker = "";
+    public static String cutRoleTag = "";
+    public static String cutBody = "";
+    public static int cutAccentRgb = 0xFFD24D;
+    public static String cutChoiceA = "";
+    public static String cutChoiceB = "";
+    public static boolean cutAwaitInput = false;
+    public static boolean cutCanSkip = true;
+    public static int cutElapsedTicks = 0;
+    public static int cutDurationTicks = 1;
+    public static int cutFadeInTicks = 0;
+    public static float camStartX, camStartY, camStartZ;
+    public static float camEndX, camEndY, camEndZ;
+    public static float lookStartX, lookStartY, lookStartZ;
+    public static float lookEndX, lookEndY, lookEndZ;
+    public static float lastCamX, lastCamY, lastCamZ;
+    public static float lastLookX, lastLookY, lastLookZ;
+    public static int easeOutTicksRemaining = 0;
+    public static int easeOutTicksTotal = 1;
+    public static int letterboxProgress = 0; // 0..10
+
     public static int phaseIndex = 0;
     public static String objectiveText = "";
     public static int recruitedMask = 0;
@@ -90,6 +114,66 @@ public final class IncursionClientState {
         heroes = new ArrayList<>(payload.heroes());
     }
 
+    public static boolean isCutsceneActive() {
+        return cutsceneActive;
+    }
+
+    public static boolean isCameraOverridden() {
+        return cutsceneActive || easeOutTicksRemaining > 0;
+    }
+
+    public static float getCutsceneEaseProgress(float partialTick) {
+        if (cutDurationTicks <= 0) {
+            return 1.0f;
+        }
+        float raw = Math.max(0.0f, Math.min(1.0f, (cutElapsedTicks + partialTick) / (float) cutDurationTicks));
+        // Smooth cubic ease-in-out
+        return raw < 0.5f ? 4.0f * raw * raw * raw : 1.0f - (float) Math.pow(-2.0f * raw + 2.0f, 3.0) * 0.5f;
+    }
+
+    public static float getEaseOutBlend(float partialTick) {
+        if (cutsceneActive) {
+            return 0.0f;
+        }
+        if (easeOutTicksRemaining <= 0 || easeOutTicksTotal <= 0) {
+            return 1.0f;
+        }
+        float done = 1.0f - Math.max(0.0f, easeOutTicksRemaining - partialTick) / (float) easeOutTicksTotal;
+        return Math.max(0.0f, Math.min(1.0f, done * done * (3.0f - 2.0f * done)));
+    }
+
+    public static void applyCutsceneFrame(IncursionPackets.CutsceneFramePayload p) {
+        cutsceneActive = true;
+        easeOutTicksRemaining = 0;
+        cutsceneId = p.cutsceneId();
+        cutSpeaker = p.speaker();
+        cutRoleTag = p.roleTag();
+        cutBody = p.body();
+        cutAccentRgb = p.accentRgb() & 0xFFFFFF;
+        cutChoiceA = p.choiceA();
+        cutChoiceB = p.choiceB();
+        cutAwaitInput = p.awaitInput();
+        cutCanSkip = p.canSkip();
+        cutElapsedTicks = 0;
+        cutDurationTicks = Math.max(10, p.durationTicks());
+        cutFadeInTicks = Math.max(0, p.fadeInTicks());
+        camStartX = p.camStartX(); camStartY = p.camStartY(); camStartZ = p.camStartZ();
+        camEndX = p.camEndX(); camEndY = p.camEndY(); camEndZ = p.camEndZ();
+        lookStartX = p.lookStartX(); lookStartY = p.lookStartY(); lookStartZ = p.lookStartZ();
+        lookEndX = p.lookEndX(); lookEndY = p.lookEndY(); lookEndZ = p.lookEndZ();
+        lastCamX = camStartX; lastCamY = camStartY; lastCamZ = camStartZ;
+        lastLookX = lookStartX; lastLookY = lookStartY; lastLookZ = lookStartZ;
+    }
+
+    public static void endCutscene(int easeOutTicks) {
+        cutsceneActive = false;
+        easeOutTicksTotal = Math.max(1, easeOutTicks);
+        easeOutTicksRemaining = easeOutTicks > 0 ? easeOutTicks : 0;
+        cutAwaitInput = false;
+        cutChoiceA = "";
+        cutChoiceB = "";
+    }
+
     public static void tickClient() {
         // Smooth world-space sky/fog transition (no instant snapping)
         float speed = targetSkyBlend > skyBlend ? 0.035f : 0.025f;
@@ -109,6 +193,22 @@ public final class IncursionClientState {
         }
         if (bannerTicks > 0) {
             bannerTicks--;
+        }
+        if (cutsceneActive) {
+            cutElapsedTicks++;
+            if (cutFadeInTicks > 0) {
+                cutFadeInTicks--;
+            }
+            if (letterboxProgress < 10) {
+                letterboxProgress++;
+            }
+        } else {
+            if (letterboxProgress > 0) {
+                letterboxProgress--;
+            }
+            if (easeOutTicksRemaining > 0) {
+                easeOutTicksRemaining--;
+            }
         }
     }
 }

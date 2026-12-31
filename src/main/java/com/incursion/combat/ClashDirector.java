@@ -10,6 +10,7 @@ import com.incursion.registry.ModRegistry;
 import com.incursion.rpg.RpgManager;
 import com.incursion.state.IncursionPhase;
 import com.incursion.state.IncursionWorldState;
+import com.incursion.story.CutsceneDirector;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.advancements.AdvancementHolder;
 import net.minecraft.core.particles.ParticleTypes;
@@ -85,6 +86,7 @@ public final class ClashDirector {
         }
 
         conv.playSound(null, 0, ArenaStructurePlacer.ARENA_Y + 1, 0, SoundEvents.END_PORTAL_SPAWN, SoundSource.HOSTILE, 1.4f, 0.8f);
+        CutsceneDirector.startClashIntro(server, conv);
     }
 
     public static void tick(MinecraftServer server) {

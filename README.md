@@ -1,4 +1,4 @@
-# Herobrine: Herodays (`v1.0.0`)
+# Herobrine: Herodays (`v1.1.0`)
 
 A four-act *Doomsday / Secret Wars*-inspired multiverse incursion RPG mod for **Minecraft Java Edition `26.4.1`** (**Fabric + Fabric API only** — zero extra library downloads!).
 
@@ -8,9 +8,13 @@ When Herobrine reaches his final heart, he cancels death, fractures the Overworl
 1. Install **Fabric Loader `0.20.1`** for Minecraft Java **`26.4.1`**.
 2. Put **both** of these in `.minecraft/mods/`:
    - **Fabric API `0.170.1+26.4.1`**
-   - **`herobrine-herodays-1.0.0.jar`** *(Fantasy `0.8.5+26.4` is already bundled inside!)*
+   - **`herobrine-herodays-1.1.0.jar`** *(Fantasy `0.8.5+26.4` is already bundled inside!)*
 
 ## Key Features
+- **Genshin-Style Story-Locked Campaign & Cutscene Engine (`v1.1.0`):**
+  - Fresh worlds automatically equip you in **Full Netherite gear**, lock players into **Story Mode (`ADVENTURE` + sealed terrain)**, and launch a real-time 3D detached-camera **Prologue Cutscene** where your own character lunges in, slashes **Prime Herobrine**, visibly damages him (`~42% HP`), triggers his counter-shockwave, and opens **branching Genshin-style dialogue choices** before handing combat control straight to you!
+  - Full cinematic camera system (`CameraMixin`, `HudMixin`, `KeyboardInputMixin`, `CutsceneScreen`) with animated black letterbox bars, speaker nameplate & diamond divider, typewriter dialogue, `[1]/[2]` or clickable choice pills, `[ESC]`/`[K]`/Skip button, and smooth camera ease-out across **Prologue, Act I Final Breath, Act II Hero Intros, Act III Battleworld Clash, Act IV God Emperor Reveal, and Epilogue Victory**.
+  - Unlocks free-roam `SURVIVAL` automatically after clearing the Epilogue (or via `/incursion story_lock false`). Zero soft-locks: punching `Stasis Lock` crystals works in Adventure mode, and Site #2 supplies Redstone Dust automatically.
 - **Pure Vanilla Java Entities (`64×64` classic/slim + `64×32` Herobrine):** Zero GeckoLib dependency, custom procedural animations (`idle`, `walk`, `attack`, `fly`, `levitate`, `kneel`, `downed`), and your custom skins wired in (Doctor Doom, Iron Man, Spider-Man, Black & Gold Sorcerer, Dark Reaper, Glitch Entity, Tobi Kamui minion, and swarming Buff Villagers).
 - **World-Space Sky & Fog Mixins:** `FogRendererMixin` & `SkyRendererMixin` blend sky color, crimson/cyan horizon rings, daylight stars, and storm fog per Act.
 - **Dark Souls-Style RPG Layer:**
@@ -25,6 +29,8 @@ When Herobrine reaches his final heart, he cancels death, fractures the Overworl
   - Endgame reward: **Multiverse Recall Emblem** to travel between the Overworld Anchor and Battleworld anytime.
 
 ## Admin / Testing Commands (OP Level 2)
+- `/incursion replay_prologue` — Replay the Full Netherite opening cutscene immediately
+- `/incursion story_lock <true|false>` — Toggle story-locked Adventure mode
 - `/incursion spawn_herobrine`
 - `/incursion recruit_all`
 - `/incursion phase <0..5>`
@@ -36,4 +42,4 @@ When Herobrine reaches his final heart, he cancels death, fractures the Overworl
 ```bash
 ./gradlew build
 ```
-Output jar: `build/libs/herobrine-herodays-1.0.0.jar`.
+Output jar: `build/libs/herobrine-herodays-1.1.0.jar`.

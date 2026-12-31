@@ -10,6 +10,8 @@ import com.incursion.config.IncursionConfig;
 import com.incursion.network.IncursionPackets;
 import com.incursion.registry.ModRegistry;
 import com.incursion.rpg.RpgManager;
+import com.incursion.story.CutsceneDirector;
+import com.incursion.story.StoryLockManager;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -46,13 +48,19 @@ public class IncursionMod implements ModInitializer {
                 }
             })
         );
+        ServerPlayNetworking.registerGlobalReceiver(IncursionPackets.CutsceneActionPayload.TYPE, (payload, ctx) ->
+            ctx.server().execute(() -> CutsceneDirector.handleClientAction(ctx.player(), payload.action(), payload.choiceIndex()))
+        );
 
+        StoryLockManager.register();
         RpgManager.register();
         FinalBreathHandler.register();
         MegawarWaveDirector.register();
         IncursionCommands.register();
 
         ServerTickEvents.END_SERVER_TICK.register(server -> {
+            StoryLockManager.tick(server);
+            CutsceneDirector.tick(server);
             RpgManager.tick(server);
             IncursionTickHandler.tick(server);
         });
