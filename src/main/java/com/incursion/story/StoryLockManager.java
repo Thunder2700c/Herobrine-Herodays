@@ -25,14 +25,15 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.gamerules.GameRules;
 
 /**
- * Enforces Story-Locked Mode (Genshin / RPG campaign rules):
+ * Enforces Story-Mode campaign rules (player-friendly):
  * - Auto-launches the Full Netherite Prologue Cutscene on fresh world entry
- * - Locks players into ADVENTURE mode (no sandbox block breaking/placing bypass)
- * - Allows shattering Stasis Lock crystals via punch even in ADVENTURE mode
+ * - Keeps players in SURVIVAL mode so they can mine/climb out of caves & place blocks freely
+ * - Forces KEEP_INVENTORY = true across every dimension so deaths never wipe story gear
+ * - Allows instant punch-shattering of Stasis Lock crystals
  * - Soft-leashes players to the Prologue Shrine until Act I begins
- * - Unlocks free-roam Survival after beating the Epilogue cutscene (or /incursion story_lock off)
  */
 public final class StoryLockManager {
     private static final Map<UUID, Integer> PENDING_PROLOGUE_DELAY = new ConcurrentHashMap<>();
@@ -40,12 +41,23 @@ public final class StoryLockManager {
     private StoryLockManager() {
     }
 
+    public static void enforceKeepInventory(MinecraftServer server) {
+        for (ServerLevel level : server.getAllLevels()) {
+            GameRules rules = level.getGameRules();
+            if (!Boolean.TRUE.equals(rules.get(GameRules.KEEP_INVENTORY))) {
+                rules.set(GameRules.KEEP_INVENTORY, true, server);
+            }
+        }
+    }
+
     public static void register() {
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
             ServerPlayer sp = handler.getPlayer();
+            enforceKeepInventory(server);
             IncursionWorldState ws = IncursionWorldState.get(server.overworld());
-            if (ws.isStoryLocked() && !sp.isCreative() && !sp.isSpectator()) {
-                sp.setGameMode(GameType.ADVENTURE);
+            // Always allow mining/building (upgrades players out of Adventure mode from older versions!)
+            if (!sp.isCreative() && !sp.isSpectator() && sp.gameMode() == GameType.ADVENTURE) {
+                sp.setGameMode(GameType.SURVIVAL);
             }
             if (ws.isStoryLocked() && !ws.isPrologueDone() && ws.getPhase() == IncursionPhase.DORMANT) {
                 PENDING_PROLOGUE_DELAY.put(sp.getUUID(), 12);
@@ -56,25 +68,8 @@ public final class StoryLockManager {
             PENDING_PROLOGUE_DELAY.remove(handler.getPlayer().getUUID())
         );
 
-        PlayerBlockBreakEvents.BEFORE.register((level, player, pos, state, blockEntity) -> {
-            if (level.isClientSide() || !(level instanceof ServerLevel sl)) {
-                return true;
-            }
-            if (player.isCreative()) {
-                return true;
-            }
-            IncursionWorldState ws = IncursionWorldState.get(sl.getServer().overworld());
-            if (!ws.isStoryLocked()) {
-                return true;
-            }
-            if (state.is(ModRegistry.STASIS_LOCK)) {
-                return true;
-            }
-            if (player instanceof ServerPlayer sp) {
-                sp.sendOverlayMessage(Component.literal("§7[Story Mode] Terrain is sealed during the Incursion."));
-            }
-            return false;
-        });
+        // Players can freely mine/climb out of caves. Protect only unbreakable story objective blocks (already strength -1).
+        PlayerBlockBreakEvents.BEFORE.register((level, player, pos, state, blockEntity) -> true);
 
         // Allow punching Stasis Lock crystals in ADVENTURE mode so Act II Site #3 never soft-locks!
         AttackBlockCallback.EVENT.register((player, level, hand, pos, direction) -> {
@@ -108,6 +103,9 @@ public final class StoryLockManager {
     }
 
     public static void tick(MinecraftServer server) {
+        if (server.getTickCount() % 40 == 0) {
+            enforceKeepInventory(server);
+        }
         IncursionWorldState ws = IncursionWorldState.get(server.overworld());
 
         // Trigger delayed opening cutscene right after client finishes loading terrain
@@ -136,8 +134,8 @@ public final class StoryLockManager {
             && !ws.getPrologueCenter().equals(BlockPos.ZERO);
 
         for (ServerPlayer sp : server.getPlayerList().getPlayers()) {
-            if (!sp.isCreative() && !sp.isSpectator() && sp.gameMode() != GameType.ADVENTURE) {
-                sp.setGameMode(GameType.ADVENTURE);
+            if (!sp.isCreative() && !sp.isSpectator() && sp.gameMode() == GameType.ADVENTURE) {
+                sp.setGameMode(GameType.SURVIVAL);
             }
             if (CutsceneDirector.isCutsceneActive()) {
                 sp.getFoodData().setFoodLevel(20);
@@ -171,6 +169,8 @@ public final class StoryLockManager {
         sp.getInventory().setItem(1, new ItemStack(Items.BOW));
         sp.getInventory().setItem(2, new ItemStack(Items.GOLDEN_APPLE, 12));
         sp.getInventory().setItem(3, new ItemStack(Items.COOKED_BEEF, 32));
+        sp.getInventory().setItem(4, new ItemStack(Items.NETHERITE_PICKAXE));
+        sp.getInventory().setItem(5, new ItemStack(Items.COBBLESTONE, 64));
         sp.getInventory().setItem(8, new ItemStack(Items.ARROW, 32));
         sp.getInventory().setSelectedSlot(0);
 

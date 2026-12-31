@@ -92,13 +92,13 @@ public final class IncursionCommands {
                             boolean enabled = BooleanArgument.getBool(ctx, "enabled");
                             MinecraftServer server = ctx.getSource().getServer();
                             IncursionWorldState.get(server.overworld()).setStoryLocked(enabled);
-                            var mode = enabled ? net.minecraft.world.level.GameType.ADVENTURE : net.minecraft.world.level.GameType.SURVIVAL;
+                            com.incursion.story.StoryLockManager.enforceKeepInventory(server);
                             for (ServerPlayer p : server.getPlayerList().getPlayers()) {
-                                if (!p.isCreative() && !p.isSpectator()) {
-                                    p.setGameMode(mode);
+                                if (!p.isCreative() && !p.isSpectator() && p.gameMode() == net.minecraft.world.level.GameType.ADVENTURE) {
+                                    p.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
                                 }
                             }
-                            ctx.getSource().sendSuccess(() -> Component.literal("§b[incursion] Story Lock set to §f" + enabled), true);
+                            ctx.getSource().sendSuccess(() -> Component.literal("§b[incursion] Story Lock set to §f" + enabled + " §7(Survival + Keep Inventory ON)"), true);
                             return 1;
                         })))
                 .then(Commands.literal("reset")

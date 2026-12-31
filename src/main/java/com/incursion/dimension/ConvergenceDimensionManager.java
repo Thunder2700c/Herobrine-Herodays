@@ -47,7 +47,7 @@ public final class ConvergenceDimensionManager {
             .setGameRule(GameRules.MOB_GRIEFING, false)
             .setGameRule(GameRules.SPAWN_MONSTERS, false)
             .setGameRule(GameRules.SPAWN_MOBS, false)
-            .setGameRule(GameRules.KEEP_INVENTORY, false);
+            .setGameRule(GameRules.KEEP_INVENTORY, true);
 
         activeHandle = fantasy.getOrOpenPersistentLevel(CONVERGENCE_ID, config);
         activeHandle.setTickWhenEmpty(false);
