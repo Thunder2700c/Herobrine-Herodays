@@ -1,0 +1,256 @@
+package com.incursion.entity.herobrine;
+
+import com.incursion.registry.ModRegistry;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.LightningBolt;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
+
+public final class HerobrineEntities {
+    private HerobrineEntities() {
+    }
+
+    /** Act I Catalyst + Act IV Stage 3 Final Boss */
+    public static class HerobrinePrimeEntity extends AbstractHerobrineEntity {
+        private boolean overcharged = false;
+        private boolean finalBreathTriggered = false;
+        private int finalBreathTicks = 0;
+        private boolean shieldAt70Used = false;
+        private boolean shieldAt35Used = false;
+
+        public HerobrinePrimeEntity(EntityType<? extends HerobrinePrimeEntity> type, Level level) {
+            super(type, level);
+            this.setPersistenceRequired();
+        }
+
+        public boolean isOvercharged() {
+            return overcharged;
+        }
+
+        public void setOvercharged(boolean overcharged) {
+            this.overcharged = overcharged;
+            if (overcharged) {
+                this.setHealth(this.getMaxHealth());
+            }
+        }
+
+        public boolean isInFinalBreath() {
+            return finalBreathTriggered;
+        }
+
+        public int getFinalBreathTicks() {
+            return finalBreathTicks;
+        }
+
+        public void startFinalBreath(int levitateTicks) {
+            this.finalBreathTriggered = true;
+            this.finalBreathTicks = levitateTicks;
+            this.setLevitating(true);
+            this.setPermanentlyInvulnerable(true);
+            this.setNoGravity(true);
+            this.setDeltaMovement(0, 0.14, 0);
+            this.setTarget(null);
+            this.getNavigation().stop();
+        }
+
+        public boolean tickFinalBreath() {
+            if (!finalBreathTriggered) {
+                return false;
+            }
+            this.finalBreathTicks--;
+            this.setDeltaMovement(0, finalBreathTicks > 40 ? 0.08 : 0.02, 0);
+            return this.finalBreathTicks <= 0;
+        }
+
+        public void shatterRiftShield(ServerLevel sl, float burstDamage) {
+            this.setRiftShielded(false);
+            this.hurtServer(sl, this.damageSources().magic(), burstDamage);
+            sl.sendParticles(ParticleTypes.EXPLOSION, getX(), getY() + 1.2, getZ(), 6, 1.4, 1.2, 1.4, 0.08);
+            sl.playSound(null, blockPosition(), SoundEvents.ENDER_DRAGON_GROWL, SoundSource.HOSTILE, 1.2f, 0.6f);
+        }
+
+        @Override
+        public boolean hurtServer(ServerLevel level, DamageSource source, float amount) {
+            if (finalBreathTriggered) {
+                return false;
+            }
+            if (isRiftShielded()) {
+                amount *= 0.20f;
+            }
+            boolean result = super.hurtServer(level, source, amount);
+            if (overcharged && result && isAlive()) {
+                float ratio = getHealth() / getMaxHealth();
+                if (!shieldAt70Used && ratio <= 0.70f) {
+                    shieldAt70Used = true;
+                    setRiftShielded(true);
+                } else if (!shieldAt35Used && ratio <= 0.35f) {
+                    shieldAt35Used = true;
+                    setRiftShielded(true);
+                }
+            }
+            return result;
+        }
+
+        @Override
+        protected int performSpecialSkill(ServerLevel level, LivingEntity target) {
+            if (random.nextBoolean()) {
+                // Sky lightning barrage near target
+                LightningBolt bolt = new LightningBolt(EntityTypes.LIGHTNING_BOLT, level);
+                bolt.snapTo(target.getX(), target.getY(), target.getZ());
+                bolt.setVisualOnly(true);
+                level.addFreshEntity(bolt);
+                target.hurtServer(level, this.damageSources().magic(), overcharged ? 11.0f : 7.0f);
+                level.sendParticles(ParticleTypes.REVERSE_PORTAL, target.getX(), target.getY() + 1.0, target.getZ(), 14, 0.6, 0.8, 0.6, 0.08);
+                return overcharged ? 65 : 95;
+            }
+            // Rift blink rush
+            Vec3 behind = target.position().add((random.nextDouble() - 0.5) * 4.0, 0.0, (random.nextDouble() - 0.5) * 4.0);
+            this.teleportTo(behind.x, target.getY(), behind.z);
+            level.sendParticles(ParticleTypes.PORTAL, getX(), getY() + 1.0, getZ(), 20, 0.5, 0.6, 0.5, 0.12);
+            target.hurtServer(level, this.damageSources().mobAttack(this), overcharged ? 12.0f : 8.0f);
+            level.playSound(null, blockPosition(), SoundEvents.ENDER_DRAGON_GROWL, SoundSource.HOSTILE, 0.6f, 1.5f);
+            return overcharged ? 75 : 110;
+        }
+    }
+
+    /** Stage 2 Variant #1 — Warlord seismic waves */
+    public static class DreadBrineEntity extends AbstractHerobrineEntity {
+        public DreadBrineEntity(EntityType<? extends DreadBrineEntity> type, Level level) {
+            super(type, level);
+            this.setPersistenceRequired();
+        }
+
+        @Override
+        protected int performSpecialSkill(ServerLevel level, LivingEntity target) {
+            for (int r = 1; r <= 7; r++) {
+                for (int a = 0; a < 12; a++) {
+                    double ang = (Math.PI * 2.0 * a) / 12.0;
+                    level.sendParticles(ParticleTypes.CRIT, getX() + Math.cos(ang) * r, getY() + 0.3, getZ() + Math.sin(ang) * r, 1, 0, 0.05, 0, 0.02);
+                }
+            }
+            for (LivingEntity foe : level.getEntitiesOfClass(LivingEntity.class, getBoundingBox().inflate(7.5), e -> !(e instanceof AbstractHerobrineEntity))) {
+                foe.hurtServer(level, this.damageSources().mobAttack(this), 9.0f);
+                foe.knockback(1.2, getX() - foe.getX(), getZ() - foe.getZ(), this.damageSources().mobAttack(this), 0.0f);
+            }
+            level.playSound(null, blockPosition(), SoundEvents.GENERIC_EXPLODE.value(), SoundSource.HOSTILE, 1.0f, 0.6f);
+            return 90;
+        }
+    }
+
+    /** Stage 2 Variant #2 — Radial lightning & slow zones */
+    public static class ChronoBrineEntity extends AbstractHerobrineEntity {
+        public ChronoBrineEntity(EntityType<? extends ChronoBrineEntity> type, Level level) {
+            super(type, level);
+            this.setPersistenceRequired();
+        }
+
+        @Override
+        protected int performSpecialSkill(ServerLevel level, LivingEntity target) {
+            for (int a = 0; a < 16; a++) {
+                double ang = (Math.PI * 2.0 * a) / 16.0;
+                level.sendParticles(ParticleTypes.SOUL_FIRE_FLAME, getX() + Math.cos(ang) * 6.0, getY() + 0.6, getZ() + Math.sin(ang) * 6.0, 2, 0.1, 0.2, 0.1, 0.02);
+            }
+            for (LivingEntity foe : level.getEntitiesOfClass(LivingEntity.class, getBoundingBox().inflate(9.0), e -> !(e instanceof AbstractHerobrineEntity))) {
+                foe.addEffect(new MobEffectInstance(MobEffects.SLOWNESS, 90, 1));
+                foe.hurtServer(level, this.damageSources().magic(), 7.0f);
+            }
+            level.playSound(null, blockPosition(), SoundEvents.LIGHTNING_BOLT_THUNDER, SoundSource.HOSTILE, 0.7f, 1.6f);
+            return 100;
+        }
+    }
+
+    /** Stage 2 Variant #3 — Mirror shadow clones */
+    public static class PhantomBrineEntity extends AbstractHerobrineEntity {
+        private boolean isClone = false;
+
+        public PhantomBrineEntity(EntityType<? extends PhantomBrineEntity> type, Level level) {
+            super(type, level);
+            this.setPersistenceRequired();
+        }
+
+        public boolean isClone() {
+            return isClone;
+        }
+
+        public void markAsClone() {
+            this.isClone = true;
+            this.setHealth(18.0f);
+        }
+
+        @Override
+        protected int performSpecialSkill(ServerLevel level, LivingEntity target) {
+            if (isClone) {
+                return 200;
+            }
+            int existingClones = level.getEntitiesOfClass(PhantomBrineEntity.class, getBoundingBox().inflate(48.0), PhantomBrineEntity::isClone).size();
+            if (existingClones < 4) {
+                for (int i = 0; i < 2; i++) {
+                    PhantomBrineEntity clone = new PhantomBrineEntity(ModRegistry.VARIANT_PHANTOM_BRINE, level);
+                    clone.markAsClone();
+                    clone.snapTo(getX() + (i == 0 ? 3.0 : -3.0), getY(), getZ() + (random.nextDouble() - 0.5) * 3.0, getYRot(), 0);
+                    level.addFreshEntity(clone);
+                    level.sendParticles(ParticleTypes.WITCH, clone.getX(), clone.getY() + 1.0, clone.getZ(), 12, 0.4, 0.5, 0.4, 0.05);
+                }
+            }
+            return 300;
+        }
+    }
+
+    /** Fodder army swarmer */
+    public static class RiftWalkerEntity extends AbstractHerobrineEntity {
+        public RiftWalkerEntity(EntityType<? extends RiftWalkerEntity> type, Level level) {
+            super(type, level);
+        }
+
+        @Override
+        protected int performSpecialSkill(ServerLevel level, LivingEntity target) {
+            return 140;
+        }
+    }
+
+    /** Ranged teleporting void caster */
+    public static class GlitchWatcherEntity extends AbstractHerobrineEntity {
+        public GlitchWatcherEntity(EntityType<? extends GlitchWatcherEntity> type, Level level) {
+            super(type, level);
+        }
+
+        @Override
+        protected int performSpecialSkill(ServerLevel level, LivingEntity target) {
+            Vec3 from = position().add(0, 1.3, 0);
+            Vec3 to = target.position().add(0, 1.0, 0);
+            Vec3 d = to.subtract(from);
+            int steps = Math.max(5, Math.min(14, (int) d.length()));
+            for (int i = 1; i <= steps; i++) {
+                double t = i / (double) steps;
+                level.sendParticles(ParticleTypes.WITCH, from.x + d.x * t, from.y + d.y * t, from.z + d.z * t, 1, 0.05, 0.05, 0.05, 0.01);
+            }
+            target.hurtServer(level, this.damageSources().magic(), 5.5f);
+            return 70;
+        }
+    }
+
+    /** Heavy armored army brute */
+    public static class RiftJuggernautEntity extends AbstractHerobrineEntity {
+        public RiftJuggernautEntity(EntityType<? extends RiftJuggernautEntity> type, Level level) {
+            super(type, level);
+        }
+
+        @Override
+        protected int performSpecialSkill(ServerLevel level, LivingEntity target) {
+            for (AbstractHerobrineEntity ally : level.getEntitiesOfClass(AbstractHerobrineEntity.class, getBoundingBox().inflate(7.0))) {
+                ally.addEffect(new MobEffectInstance(MobEffects.RESISTANCE, 80, 0));
+            }
+            level.sendParticles(ParticleTypes.REVERSE_PORTAL, getX(), getY() + 1.0, getZ(), 10, 0.6, 0.5, 0.6, 0.05);
+            return 120;
+        }
+    }
+}

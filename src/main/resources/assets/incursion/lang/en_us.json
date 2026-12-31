@@ -1,0 +1,28 @@
+{
+  "itemGroup.incursion.main": "Herobrine: Herodays",
+
+  "item.incursion.distress_beacon": "Multiverse Distress Beacon",
+  "item.incursion.tactical_relay": "Squad Tactical Relay",
+  "item.incursion.reality_stabilizer": "Reality Stabilizer Core",
+  "item.incursion.coalition_horn": "Coalition Horn",
+
+  "block.incursion.incursion_anchor": "Incursion Rift Anchor",
+
+  "entity.incursion.herobrine_prime": "Prime Herobrine",
+  "entity.incursion.variant_dread_brine": "Dread-Brine",
+  "entity.incursion.variant_chrono_brine": "Chrono-Brine",
+  "entity.incursion.variant_phantom_brine": "Phantom-Brine",
+  "entity.incursion.rift_walker": "Rift Walker",
+  "entity.incursion.glitch_watcher": "Glitch Watcher",
+  "entity.incursion.rift_juggernaut": "Rift Juggernaut",
+
+  "entity.incursion.hero_vanguard": "Vanguard",
+  "entity.incursion.hero_apex_mk": "Apex MK",
+  "entity.incursion.hero_astral_warden": "Astral Warden",
+  "entity.incursion.hero_titan_breaker": "Titan Breaker",
+
+  "entity.incursion.hero_iron_sovereign": "Iron Sovereign",
+  "entity.incursion.hero_crimson_weaver": "Crimson Weaver",
+  "entity.incursion.hero_volt_reaper": "Volt Reaper",
+  "entity.incursion.hero_obsidian_colossus": "Obsidian Colossus"
+}

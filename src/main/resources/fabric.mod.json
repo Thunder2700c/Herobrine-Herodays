@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "incursion",
+  "version": "${version}",
+  "name": "Herobrine: Herodays",
+  "description": "A four-act multiverse incursion narrative mod: stop Herobrine's Final Breath, assemble Earth-Prime, clash with Earth-B inside the Convergence Rift, and unite both squads in an Endgame Megawar.",
+  "authors": ["Project Incursion Team"],
+  "license": "MIT",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "com.incursion.IncursionMod"
+    ],
+    "client": [
+      "com.incursion.IncursionClientMod"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=${loader_version}",
+    "minecraft": "~${minecraft_version}",
+    "java": ">=25",
+    "fabric-api": "*",
+    "geckolib": ">=${geckolib_version}"
+  }
+}
