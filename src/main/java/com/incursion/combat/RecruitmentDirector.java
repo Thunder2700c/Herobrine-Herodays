@@ -27,6 +27,7 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.storage.LevelData;
 import net.minecraft.world.phys.AABB;
 
 /**
@@ -139,7 +140,20 @@ public final class RecruitmentDirector {
             }
         }
         overworld.addFreshEntity(hero);
+        setHeroCheckpoint(overworld, player, site, hero.getHeroDisplayName());
         CutsceneDirector.startRecruitIntro(overworld.getServer(), player, heroIndex, hero);
+    }
+
+    public static void setHeroCheckpoint(ServerLevel overworld, ServerPlayer player, BlockPos site, String label) {
+        BlockPos safeSpot = site.offset(0, 1, 2);
+        ServerPlayer.RespawnConfig cfg = new ServerPlayer.RespawnConfig(
+            LevelData.RespawnData.of(overworld.dimension(), safeSpot, player.getYRot(), 0.0f),
+            true
+        );
+        player.setRespawnPosition(cfg, false);
+        overworld.playSound(null, safeSpot, SoundEvents.RESPAWN_ANCHOR_SET_SPAWN, SoundSource.PLAYERS, 0.7f, 1.3f);
+        player.sendOverlayMessage(Component.literal("§b[Checkpoint Saved] §fRespawn set at " + label + "!"));
+        player.sendSystemMessage(Component.literal("§b[Checkpoint] §7Respawn point updated to §f" + label + " §7[" + safeSpot.getX() + ", " + safeSpot.getY() + ", " + safeSpot.getZ() + "]."));
     }
 
     public static void completeRecruitment(MinecraftServer server, ServerLevel overworld, ServerPlayer player, int heroIndex, BlockPos site) {
@@ -182,6 +196,7 @@ public final class RecruitmentDirector {
             "ISSUE #2: ASSEMBLED (" + ws.getRecruitedCount() + "/4)", heroName, heroLine, 0x38E8FF, 95
         ));
         player.sendSystemMessage(Component.literal("§a§l[SQUAD JOINED] §r§bEarth-Prime hero recruited! (" + ws.getRecruitedCount() + "/4)"));
+        setHeroCheckpoint(overworld, player, site, heroName);
 
         if (ws.getRecruitedCount() == 1) {
             player.getInventory().add(new ItemStack(ModRegistry.TACTICAL_RELAY));

@@ -131,6 +131,12 @@ public final class RpgManager {
         sp.removeAllEffects();
         STAMINA.put(sp.getUUID(), getMaxStamina(ws));
         ServerLevel sl = sp.level();
+        if (sl.equals(sl.getServer().overworld())) {
+            sp.setRespawnPosition(new ServerPlayer.RespawnConfig(
+                net.minecraft.world.level.storage.LevelData.RespawnData.of(sl.dimension(), sp.blockPosition(), sp.getYRot(), 0.0f),
+                true
+            ), false);
+        }
         sl.sendParticles(ParticleTypes.FLAME, sp.getX(), sp.getY() + 0.8, sp.getZ(), 24, 0.8, 0.7, 0.8, 0.05);
         sl.sendParticles(ParticleTypes.END_ROD, sp.getX(), sp.getY() + 1.0, sp.getZ(), 16, 0.5, 0.9, 0.5, 0.06);
         sl.playSound(null, sp.blockPosition(), SoundEvents.RESPAWN_ANCHOR_SET_SPAWN, SoundSource.BLOCKS, 1.0f, 1.0f);
