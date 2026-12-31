@@ -334,6 +334,12 @@ public final class MegawarWaveDirector {
         }
         for (ServerPlayer sp : conv.players()) {
             ServerPlayNetworking.send(sp, new IncursionPackets.VisualPulsePayload(0xFFD24D, 35));
+            ServerPlayNetworking.send(sp, new IncursionPackets.ScreenShakePayload(1.2f, 26, 14.0f));
+            if (primary != null) {
+                ServerPlayNetworking.send(sp, new IncursionPackets.VfxBurstPayload(0, (float) primary.getX(), (float) primary.getY() + 0.4f, (float) primary.getZ(), 0f, 16.0f, 0xFFD24D, 28));
+                ServerPlayNetworking.send(sp, new IncursionPackets.VfxBurstPayload(2, (float) primary.getX(), (float) primary.getY(), (float) primary.getZ(), 0f, 2.8f, 0xFFD24D, 34));
+                ServerPlayNetworking.send(sp, new IncursionPackets.VfxBurstPayload(1, (float) primary.getX(), (float) primary.getY() + 1.5f, (float) primary.getZ(), 0f, 5.5f, 0xFFE680, 18));
+            }
             ServerPlayNetworking.send(sp, new IncursionPackets.ComicCaptionPayload(
                 "COALITION ULTIMATE",
                 "ALL EIGHT HEROES",

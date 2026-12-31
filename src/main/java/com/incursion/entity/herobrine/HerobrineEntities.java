@@ -1,9 +1,12 @@
 package com.incursion.entity.herobrine;
 
 import com.incursion.entity.projectile.RiftBoltEntity;
+import com.incursion.network.IncursionPackets;
 import com.incursion.registry.ModRegistry;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.damagesource.DamageSource;
@@ -163,6 +166,12 @@ public final class HerobrineEntities {
                     }
                     sl.sendParticles(ParticleTypes.EXPLOSION, getX(), getY() + 0.5, getZ(), 4, 1.5, 0.3, 1.5, 0.04);
                     sl.playSound(null, blockPosition(), SoundEvents.GENERIC_EXPLODE.value(), SoundSource.HOSTILE, 1.2f, 0.6f);
+                    for (ServerPlayer sp : sl.players()) {
+                        if (sp.distanceToSqr(this) <= 44.0 * 44.0) {
+                            ServerPlayNetworking.send(sp, new IncursionPackets.VfxBurstPayload(0, (float) getX(), (float) getY() + 0.25f, (float) getZ(), 0f, 9.0f, 0xFF4419, 20));
+                            ServerPlayNetworking.send(sp, new IncursionPackets.ScreenShakePayload(0.8f, 14, 7.0f));
+                        }
+                    }
                 }
             }
         }
@@ -172,6 +181,13 @@ public final class HerobrineEntities {
             // 1.0s Souls-like telegraph windup before seismic slam!
             seismicWindup = 20;
             level.playSound(null, blockPosition(), SoundEvents.WARDEN_SONIC_CHARGE, SoundSource.HOSTILE, 1.0f, 0.7f);
+            for (ServerPlayer sp : level.players()) {
+                if (sp.distanceToSqr(this) <= 44.0 * 44.0) {
+                    ServerPlayNetworking.send(sp, new IncursionPackets.CombatSubtitlePayload(
+                        "DREAD-BRINE", "Seismic Slam — Dodge-Roll [V]!", 0xFF5533, 32
+                    ));
+                }
+            }
             return 95;
         }
     }
@@ -201,6 +217,12 @@ public final class HerobrineEntities {
                         foe.hurtServer(sl, this.damageSources().magic(), 8.5f);
                     }
                     sl.playSound(null, blockPosition(), SoundEvents.LIGHTNING_BOLT_THUNDER, SoundSource.HOSTILE, 0.9f, 1.5f);
+                    for (ServerPlayer sp : sl.players()) {
+                        if (sp.distanceToSqr(this) <= 44.0 * 44.0) {
+                            ServerPlayNetworking.send(sp, new IncursionPackets.VfxBurstPayload(0, (float) getX(), (float) getY() + 0.4f, (float) getZ(), 0f, 10.5f, 0x38E8FF, 20));
+                            ServerPlayNetworking.send(sp, new IncursionPackets.ScreenShakePayload(0.65f, 12, 5.5f));
+                        }
+                    }
                 }
             }
         }
@@ -209,6 +231,13 @@ public final class HerobrineEntities {
         protected int performSpecialSkill(ServerLevel level, LivingEntity target) {
             pulseWindup = 20;
             level.playSound(null, blockPosition(), SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.HOSTILE, 1.0f, 1.4f);
+            for (ServerPlayer sp : level.players()) {
+                if (sp.distanceToSqr(this) <= 44.0 * 44.0) {
+                    ServerPlayNetworking.send(sp, new IncursionPackets.CombatSubtitlePayload(
+                        "CHRONO-BRINE", "Temporal Ring closing!", 0x38E8FF, 32
+                    ));
+                }
+            }
             return 105;
         }
     }

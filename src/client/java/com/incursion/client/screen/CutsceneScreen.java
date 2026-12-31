@@ -1,15 +1,19 @@
 package com.incursion.client.screen;
 
 import com.incursion.client.IncursionClientState;
+import com.incursion.client.render.SpeakerPortraits;
 import com.incursion.network.IncursionPackets;
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.List;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.FormattedCharSequence;
 
 /**
@@ -26,6 +30,8 @@ public class CutsceneScreen extends Screen {
     private int skipX, skipY, skipW, skipH;
     private double lastMouseX = -1;
     private double lastMouseY = -1;
+    private int lastBlipLen = 0;
+    private String lastBlipBody = "";
 
     public CutsceneScreen() {
         super(Component.literal("Incursion Cutscene"));
@@ -86,9 +92,11 @@ public class CutsceneScreen extends Screen {
         g.fill(0, bandTop - 10, sw, bandTop, 0x33080510);
         g.fill(0, bandTop, sw, sh - barH, 0xB808060E);
 
-        // Speaker nameplate & role tag centered with glowing accent diamond divider
+        // Speaker portrait (auto-cropped from entity skin!) + nameplate & diamond divider
         int centerX = sw / 2;
         int nameY = bandTop + 8;
+        int portraitX = Math.max(16, centerX - Math.min(200, sw / 3) - 34);
+        SpeakerPortraits.drawPortrait(g, IncursionClientState.cutSpeaker, portraitX, bandTop + 14, 34, accent);
         g.centeredText(this.font, IncursionClientState.cutSpeaker, centerX, nameY, accent);
         if (!IncursionClientState.cutRoleTag.isEmpty()) {
             g.centeredText(this.font, IncursionClientState.cutRoleTag, centerX, nameY + 11, 0xFFBEB4CC);
@@ -98,9 +106,19 @@ public class CutsceneScreen extends Screen {
         g.fill(centerX - lineW / 2, divY, centerX + lineW / 2, divY + 1, (0x88 << 24) | IncursionClientState.cutAccentRgb);
         g.fill(centerX - 3, divY - 2, centerX + 3, divY + 3, accent);
 
-        // Smooth typewriter dialogue reveal centered beneath nameplate
+        // Smooth typewriter dialogue reveal + procedural voice-blip audio!
         String full = IncursionClientState.cutBody;
+        if (!full.equals(lastBlipBody)) {
+            lastBlipBody = full;
+            lastBlipLen = 0;
+        }
         int visLen = Math.min(full.length(), Math.max(1, IncursionClientState.cutElapsedTicks * 3));
+        if (visLen > lastBlipLen && visLen < full.length() && (visLen - lastBlipLen) >= 2 && (visLen % 4 == 0)) {
+            float pitch = SpeakerPortraits.voicePitchForSpeaker(IncursionClientState.cutSpeaker)
+                + (float) ((visLen % 7) - 3) * 0.03f;
+            Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_BIT, pitch, 0.13f));
+            lastBlipLen = visLen;
+        }
         String shown = full.substring(0, visLen);
         int maxTextW = Math.min(420, sw - 64);
         List<FormattedCharSequence> lines = this.font.split(Component.literal(shown), maxTextW);

@@ -8,8 +8,13 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import com.incursion.network.IncursionPackets;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -382,6 +387,11 @@ public final class HeroAbilityEntities {
 
     /** Iron Sovereign: Dark Souls-style telegraphed ground warning -> delayed orbital beam strike! */
     public static class OrbitalBeamEntity extends Entity {
+        private static final EntityDataAccessor<Integer> DATA_WINDUP =
+            SynchedEntityData.defineId(OrbitalBeamEntity.class, EntityDataSerializers.INT);
+        private static final EntityDataAccessor<Boolean> DATA_STRUCK =
+            SynchedEntityData.defineId(OrbitalBeamEntity.class, EntityDataSerializers.BOOLEAN);
+
         private int windupTicks = 28; // 1.4s readable telegraph so player can dodge-roll!
         private UUID ownerId;
         private boolean struck = false;
@@ -397,8 +407,18 @@ public final class HeroAbilityEntities {
             this.snapTo(x, y, z, 0, 0);
         }
 
+        public int getClientWindupTicks() {
+            return this.entityData.get(DATA_WINDUP);
+        }
+
+        public boolean isClientStruck() {
+            return this.entityData.get(DATA_STRUCK);
+        }
+
         @Override
         protected void defineSynchedData(SynchedEntityData.Builder builder) {
+            builder.define(DATA_WINDUP, 28);
+            builder.define(DATA_STRUCK, false);
         }
 
         @Override
@@ -414,6 +434,7 @@ public final class HeroAbilityEntities {
             }
             if (!struck) {
                 windupTicks--;
+                this.entityData.set(DATA_WINDUP, Math.max(0, windupTicks));
                 double r = 3.8 * Math.max(0.2, windupTicks / 28.0);
                 for (int i = 0; i < 14; i++) {
                     double ang = (Math.PI * 2.0 * i) / 14.0;
@@ -421,14 +442,28 @@ public final class HeroAbilityEntities {
                 }
                 if (windupTicks == 27) {
                     sl.playSound(null, blockPosition(), SoundEvents.WARDEN_SONIC_CHARGE, SoundSource.HOSTILE, 0.8f, 1.5f);
+                    for (ServerPlayer sp : sl.players()) {
+                        if (sp.distanceToSqr(this) <= 42.0 * 42.0) {
+                            ServerPlayNetworking.send(sp, new IncursionPackets.CombatSubtitlePayload(
+                                "IRON SOVEREIGN", "Orbital Lock acquired — Dodge [V]!", 0x38E8FF, 38
+                            ));
+                        }
+                    }
                 }
                 if (windupTicks <= 0) {
                     struck = true;
+                    this.entityData.set(DATA_STRUCK, true);
                     for (int y = 0; y < 22; y++) {
                         sl.sendParticles(ParticleTypes.SOUL_FIRE_FLAME, getX(), getY() + y * 0.7, getZ(), 3, 0.35, 0.08, 0.35, 0.02);
                     }
                     sl.sendParticles(ParticleTypes.EXPLOSION, getX(), getY() + 0.6, getZ(), 4, 1.2, 0.3, 1.2, 0.04);
                     sl.playSound(null, blockPosition(), SoundEvents.LIGHTNING_BOLT_THUNDER, SoundSource.HOSTILE, 1.0f, 1.2f);
+                    for (ServerPlayer sp : sl.players()) {
+                        if (sp.distanceToSqr(this) <= 40.0 * 40.0) {
+                            ServerPlayNetworking.send(sp, new IncursionPackets.VfxBurstPayload(0, (float) getX(), (float) getY() + 0.25f, (float) getZ(), 0f, 6.5f, 0x38E8FF, 18));
+                            ServerPlayNetworking.send(sp, new IncursionPackets.ScreenShakePayload(0.65f, 12, 5.0f));
+                        }
+                    }
                     Entity owner = ownerId != null ? sl.getEntity(ownerId) : null;
                     AABB area = new AABB(getX() - 4.0, getY() - 1.0, getZ() - 4.0, getX() + 4.0, getY() + 6.0, getZ() + 4.0);
                     for (LivingEntity e : sl.getEntitiesOfClass(LivingEntity.class, area)) {

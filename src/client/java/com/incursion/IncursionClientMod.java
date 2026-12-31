@@ -3,6 +3,8 @@ package com.incursion;
 import com.incursion.client.IncursionClientState;
 import com.incursion.client.hud.IncursionHudOverlay;
 import com.incursion.client.render.IncursionHumanoidRenderer;
+import com.incursion.client.render.VfxBurstManager;
+import com.incursion.client.render.VfxRenderers;
 import com.incursion.client.screen.CutsceneScreen;
 import com.incursion.client.screen.SanctuaryScreen;
 import com.incursion.client.screen.SquadCommandScreen;
@@ -14,10 +16,10 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.core.registries.BuiltInClientRegistries;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
-import net.minecraft.client.renderer.entity.NoopRenderer;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
@@ -51,13 +53,17 @@ public class IncursionClientMod implements ClientModInitializer {
         registerHumanoid(ModRegistry.GLITCH_WATCHER, "glitch_watcher", IncursionHumanoidRenderer.ModelVariant.CLASSIC_64x64, 1.0f);
         registerHumanoid(ModRegistry.RIFT_JUGGERNAUT, "rift_juggernaut", IncursionHumanoidRenderer.ModelVariant.CLASSIC_64x64, 1.30f);
 
-        // Custom projectiles & telegraphed ability entities
-        registerNoop(ModRegistry.RIFT_BOLT);
-        registerNoop(ModRegistry.RICOCHET_SHIELD);
-        registerNoop(ModRegistry.HOMING_MISSILE);
-        registerNoop(ModRegistry.CHAOS_ORB);
-        registerNoop(ModRegistry.RUNE_RING);
-        registerNoop(ModRegistry.ORBITAL_BEAM);
+        // Pure-Fabric 3D procedural glowing VFX renderers (zero extra library downloads!)
+        registerCustomRenderer(ModRegistry.RIFT_BOLT, VfxRenderers.RiftBoltRenderer::new);
+        registerCustomRenderer(ModRegistry.RICOCHET_SHIELD, VfxRenderers.RicochetShieldRenderer::new);
+        registerCustomRenderer(ModRegistry.HOMING_MISSILE, VfxRenderers.HomingMissileRenderer::new);
+        registerCustomRenderer(ModRegistry.CHAOS_ORB, VfxRenderers.ChaosOrbRenderer::new);
+        registerCustomRenderer(ModRegistry.RUNE_RING, VfxRenderers.RuneRingRenderer::new);
+        registerCustomRenderer(ModRegistry.ORBITAL_BEAM, VfxRenderers.OrbitalBeamRenderer::new);
+
+        LevelRenderEvents.COLLECT_SUBMITS.register(ctx ->
+            VfxBurstManager.submitWorldBursts(ctx.poseStack(), ctx.submitNodeCollector(), ctx.levelState().cameraRenderState.pos)
+        );
 
         // Souls-like Dodge-Roll / Rift-Dash keybind [V]
         KeyMapping dodgeKey = KeyMappingHelper.registerKeyMapping(
@@ -70,6 +76,7 @@ public class IncursionClientMod implements ClientModInitializer {
             while (dodgeKey.consumeClick()) {
                 if (client.player != null && client.gui.screen() == null && !IncursionClientState.isCameraOverridden()) {
                     var look = client.player.getLookAngle();
+                    IncursionClientState.triggerShake(0.25f, 5, 7.5f);
                     ClientPlayNetworking.send(new IncursionPackets.DodgeRollPayload((float) look.x, (float) look.z));
                 }
             }
@@ -113,15 +120,24 @@ public class IncursionClientMod implements ClientModInitializer {
                 }
             })
         );
+        ClientPlayNetworking.registerGlobalReceiver(IncursionPackets.VfxBurstPayload.TYPE, (payload, ctx) ->
+            ctx.client().execute(() -> VfxBurstManager.addBurst(payload))
+        );
+        ClientPlayNetworking.registerGlobalReceiver(IncursionPackets.ScreenShakePayload.TYPE, (payload, ctx) ->
+            ctx.client().execute(() -> IncursionClientState.triggerShake(payload.intensity(), payload.durationTicks(), payload.fovPunch()))
+        );
+        ClientPlayNetworking.registerGlobalReceiver(IncursionPackets.CombatSubtitlePayload.TYPE, (payload, ctx) ->
+            ctx.client().execute(() -> IncursionClientState.showCombatSubtitle(payload))
+        );
 
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(IncursionMod.MOD_ID, "hud"), new IncursionHudOverlay());
     }
 
-    private static <T extends Entity> void registerNoop(EntityType<T> type) {
+    private static <T extends Entity> void registerCustomRenderer(EntityType<T> type, EntityRendererProvider<T> provider) {
         Registry.register(
             BuiltInClientRegistries.ENTITY_RENDERER,
             BuiltInRegistries.ENTITY_TYPE.getKey(type),
-            (EntityRendererProvider<?>) NoopRenderer::new
+            provider
         );
     }
 

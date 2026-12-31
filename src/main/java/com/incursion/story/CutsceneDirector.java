@@ -248,6 +248,9 @@ public final class CutsceneDirector {
         ow.playSound(null, prime.blockPosition(), SoundEvents.WARDEN_SONIC_BOOM, SoundSource.HOSTILE, 0.7f, 1.35f);
         for (ServerPlayer sp : ow.players()) {
             ServerPlayNetworking.send(sp, new IncursionPackets.VisualPulsePayload(0xFFFFFF, 10));
+            ServerPlayNetworking.send(sp, new IncursionPackets.VfxBurstPayload(1, (float) prime.getX(), (float) prime.getY() + 1.2f, (float) prime.getZ() + 0.5f, 180.0f, 3.8f, 0x38E8FF, 14));
+            ServerPlayNetworking.send(sp, new IncursionPackets.VfxBurstPayload(0, (float) prime.getX(), (float) prime.getY() + 0.25f, (float) prime.getZ(), 0f, 6.2f, 0xFFD24D, 18));
+            ServerPlayNetworking.send(sp, new IncursionPackets.ScreenShakePayload(0.95f, 14, 12.0f));
         }
     }
 
@@ -269,6 +272,9 @@ public final class CutsceneDirector {
         player.teleportTo(ow, cx, cy, cz + 5.8, Set.of(), 180.0f, -4.0f, false);
         for (ServerPlayer sp : ow.players()) {
             ServerPlayNetworking.send(sp, new IncursionPackets.VisualPulsePayload(0xFF1F4E, 14));
+            ServerPlayNetworking.send(sp, new IncursionPackets.VfxBurstPayload(0, (float) prime.getX(), (float) prime.getY() + 0.3f, (float) prime.getZ(), 0f, 8.5f, 0xFF2B5C, 22));
+            ServerPlayNetworking.send(sp, new IncursionPackets.VfxBurstPayload(3, (float) prime.getX(), (float) prime.getY() + 10.0f, (float) prime.getZ(), 0f, 14.0f, 0xB026FF, 45));
+            ServerPlayNetworking.send(sp, new IncursionPackets.ScreenShakePayload(0.85f, 16, 8.0f));
         }
     }
 

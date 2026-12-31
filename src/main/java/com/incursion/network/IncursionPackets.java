@@ -24,6 +24,9 @@ public final class IncursionPackets {
         PayloadTypeRegistry.clientboundPlay().register(OpenSanctuaryPayload.TYPE, OpenSanctuaryPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(CutsceneFramePayload.TYPE, CutsceneFramePayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(CutsceneEndPayload.TYPE, CutsceneEndPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(VfxBurstPayload.TYPE, VfxBurstPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(ScreenShakePayload.TYPE, ScreenShakePayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(CombatSubtitlePayload.TYPE, CombatSubtitlePayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(SquadCommandPayload.TYPE, SquadCommandPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(DodgeRollPayload.TYPE, DodgeRollPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(SanctuaryActionPayload.TYPE, SanctuaryActionPayload.CODEC);
@@ -420,6 +423,87 @@ public final class IncursionPackets {
                 buf.writeVarInt(p.choiceIndex);
             },
             buf -> new CutsceneActionPayload(buf.readVarInt(), buf.readVarInt())
+        );
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    /**
+     * 3D world-space volumetric VFX burst rendered via RenderTypes.lightning() (clean-room MIT-style VFX patterns):
+     * kind: 0 = expanding shockwave ring, 1 = 3D crescent slash arc, 2 = volumetric sky pillar, 3 = sky-crack halo
+     */
+    public record VfxBurstPayload(
+        int kind,
+        float x, float y, float z,
+        float yaw,
+        float scale,
+        int colorRgb,
+        int durationTicks
+    ) implements CustomPacketPayload {
+        public static final CustomPacketPayload.Type<VfxBurstPayload> TYPE =
+            new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(MOD_ID, "vfx_burst"));
+
+        public static final StreamCodec<RegistryFriendlyByteBuf, VfxBurstPayload> CODEC = StreamCodec.of(
+            (buf, p) -> {
+                buf.writeVarInt(p.kind);
+                buf.writeFloat(p.x); buf.writeFloat(p.y); buf.writeFloat(p.z);
+                buf.writeFloat(p.yaw);
+                buf.writeFloat(p.scale);
+                buf.writeInt(p.colorRgb);
+                buf.writeVarInt(p.durationTicks);
+            },
+            buf -> new VfxBurstPayload(
+                buf.readVarInt(),
+                buf.readFloat(), buf.readFloat(), buf.readFloat(),
+                buf.readFloat(),
+                buf.readFloat(),
+                buf.readInt(),
+                buf.readVarInt()
+            )
+        );
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    /** Trauma-based damped camera shake + dynamic FOV punch (adapted from open-source VFX-Weaver patterns). */
+    public record ScreenShakePayload(float intensity, int durationTicks, float fovPunch) implements CustomPacketPayload {
+        public static final CustomPacketPayload.Type<ScreenShakePayload> TYPE =
+            new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(MOD_ID, "screen_shake"));
+
+        public static final StreamCodec<RegistryFriendlyByteBuf, ScreenShakePayload> CODEC = StreamCodec.of(
+            (buf, p) -> {
+                buf.writeFloat(p.intensity);
+                buf.writeVarInt(p.durationTicks);
+                buf.writeFloat(p.fovPunch);
+            },
+            buf -> new ScreenShakePayload(buf.readFloat(), buf.readVarInt(), buf.readFloat())
+        );
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    /** Compact live mid-fight action subtitle callout (bottom-center above hotbar). */
+    public record CombatSubtitlePayload(String speaker, String text, int colorRgb, int durationTicks) implements CustomPacketPayload {
+        public static final CustomPacketPayload.Type<CombatSubtitlePayload> TYPE =
+            new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(MOD_ID, "combat_subtitle"));
+
+        public static final StreamCodec<RegistryFriendlyByteBuf, CombatSubtitlePayload> CODEC = StreamCodec.of(
+            (buf, p) -> {
+                buf.writeUtf(p.speaker, 40);
+                buf.writeUtf(p.text, 128);
+                buf.writeInt(p.colorRgb);
+                buf.writeVarInt(p.durationTicks);
+            },
+            buf -> new CombatSubtitlePayload(buf.readUtf(40), buf.readUtf(128), buf.readInt(), buf.readVarInt())
         );
 
         @Override

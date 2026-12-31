@@ -134,6 +134,9 @@ public final class FinalBreathHandler {
             }
             ServerPlayNetworking.send(player, new IncursionPackets.AtmospherePayload(1, 1.0f, 32));
             ServerPlayNetworking.send(player, new IncursionPackets.VisualPulsePayload(0xFF1F4E, 18));
+            ServerPlayNetworking.send(player, new IncursionPackets.VfxBurstPayload(0, (float) herobrine.getX(), (float) herobrine.getY() + 0.4f, (float) herobrine.getZ(), 0f, 12.0f, 0xFF2B5C, 28));
+            ServerPlayNetworking.send(player, new IncursionPackets.VfxBurstPayload(3, (float) herobrine.getX(), (float) herobrine.getY() + 14.0f, (float) herobrine.getZ(), 0f, 20.0f, 0xFF1F4E, 72));
+            ServerPlayNetworking.send(player, new IncursionPackets.ScreenShakePayload(1.1f, 24, 11.0f));
         }
         sl.sendParticles(ParticleTypes.EXPLOSION, herobrine.getX(), herobrine.getY() + 1.0, herobrine.getZ(), 6, 1.2, 1.0, 1.2, 0.1);
         sl.playSound(null, herobrine.blockPosition(), SoundEvents.WITHER_SPAWN, SoundSource.HOSTILE, 1.4f, 0.65f);

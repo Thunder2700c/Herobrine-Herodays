@@ -1,6 +1,7 @@
 package com.incursion.client.hud;
 
 import com.incursion.client.IncursionClientState;
+import com.incursion.client.render.SpeakerPortraits;
 import com.incursion.network.IncursionPackets;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
 import net.minecraft.client.DeltaTracker;
@@ -43,6 +44,19 @@ public final class IncursionHudOverlay implements HudElement {
         // Dark Souls-style Boss Title Banner
         if (IncursionClientState.bannerTicks > 0 && !IncursionClientState.bannerTitle.isEmpty()) {
             renderBossBanner(g, font, sw, sh);
+        }
+
+        // Live mid-fight combat subtitle callout (above stamina bar)
+        if (IncursionClientState.subTicks > 0 && !IncursionClientState.subText.isEmpty()) {
+            String fullSub = IncursionClientState.subSpeaker.isEmpty()
+                ? IncursionClientState.subText
+                : ("[" + IncursionClientState.subSpeaker + "]  " + IncursionClientState.subText);
+            int subW = font.width(fullSub) + 18;
+            int sx = (sw - subW) / 2;
+            int sy = sh - 74;
+            g.fill(sx, sy, sx + subW, sy + 16, 0xCC0D0914);
+            g.fill(sx, sy, sx + 3, sy + 16, 0xFF000000 | IncursionClientState.subColorRgb);
+            g.centeredText(font, fullSub, sw / 2 + 1, sy + 4, 0xFF000000 | IncursionClientState.subColorRgb);
         }
 
         // Souls-like Stamina Bar (bottom-center, visible when below 100%)
@@ -161,21 +175,23 @@ public final class IncursionHudOverlay implements HudElement {
         int x = (sw - panelW) / 2;
         int y = Math.max(46, sh - 78 - panelH);
 
-        // Ink shadow + sharp caption panel + thick comic accent strip
+        // Ink shadow + sharp caption panel + thick comic accent strip + portrait!
         g.fill(x + 3, y + 3, x + panelW + 3, y + panelH + 3, ((bgAlpha * 2 / 3) << 24));
         g.fill(x, y, x + panelW, y + panelH, (bgAlpha << 24) | 0x0F0A14);
         g.fill(x, y, x + 5, y + panelH, accent);
         g.outline(x, y, panelW, panelH, accent);
 
+        boolean hasPortrait = SpeakerPortraits.drawPortrait(g, IncursionClientState.captionSpeaker, x + 10, y + 7, 26, accent);
+        int tx = hasPortrait ? x + 42 : x + 11;
         String header = IncursionClientState.captionIssue.isEmpty()
             ? IncursionClientState.captionSpeaker
             : (IncursionClientState.captionIssue + "  •  " + IncursionClientState.captionSpeaker);
-        g.text(font, header, x + 11, y + 6, accent, true);
+        g.text(font, header, tx, y + 6, accent, true);
 
         int ly = y + 18;
         int textColor = (accentAlpha << 24) | 0xFFF5E8;
         for (FormattedCharSequence line : lines) {
-            g.text(font, line, x + 11, ly, textColor, false);
+            g.text(font, line, tx, ly, textColor, false);
             ly += 11;
         }
     }

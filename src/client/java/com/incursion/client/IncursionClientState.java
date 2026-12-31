@@ -32,6 +32,18 @@ public final class IncursionClientState {
     public static float stamina = 100f;
     public static float maxStamina = 100f;
 
+    // VFX Weaver-style trauma camera shake + dynamic FOV punch
+    public static float shakeIntensity = 0f;
+    public static int shakeTicks = 0;
+    public static int shakeMaxTicks = 1;
+    public static float fovPunch = 0f;
+
+    // Live mid-fight combat subtitle callouts
+    public static String subSpeaker = "";
+    public static String subText = "";
+    public static int subColorRgb = 0xFFD24D;
+    public static int subTicks = 0;
+
     // Genshin-style Cutscene Camera & Dialogue state
     private static boolean cutsceneActive = false;
     public static String cutsceneId = "";
@@ -174,7 +186,44 @@ public final class IncursionClientState {
         cutChoiceB = "";
     }
 
+    public static void triggerShake(float intensity, int durationTicks, float fovKick) {
+        shakeIntensity = Math.max(shakeIntensity, Math.max(0f, Math.min(2.0f, intensity)));
+        shakeMaxTicks = Math.max(1, durationTicks);
+        shakeTicks = Math.max(shakeTicks, durationTicks);
+        fovPunch = Math.max(fovPunch, Math.max(0f, Math.min(20.0f, fovKick)));
+    }
+
+    public static void showCombatSubtitle(IncursionPackets.CombatSubtitlePayload p) {
+        subSpeaker = p.speaker();
+        subText = p.text();
+        subColorRgb = p.colorRgb() & 0xFFFFFF;
+        subTicks = Math.max(15, p.durationTicks());
+    }
+
+    public static float getShakeAmount() {
+        if (shakeTicks <= 0 || shakeMaxTicks <= 0) {
+            return 0f;
+        }
+        float ratio = shakeTicks / (float) shakeMaxTicks;
+        return shakeIntensity * ratio * ratio; // Quadratic trauma decay
+    }
+
     public static void tickClient() {
+        com.incursion.client.render.VfxBurstManager.tick();
+        if (shakeTicks > 0) {
+            shakeTicks--;
+            if (shakeTicks == 0) {
+                shakeIntensity = 0f;
+            }
+        }
+        if (fovPunch > 0.05f) {
+            fovPunch *= 0.84f;
+        } else {
+            fovPunch = 0f;
+        }
+        if (subTicks > 0) {
+            subTicks--;
+        }
         // Smooth world-space sky/fog transition (no instant snapping)
         float speed = targetSkyBlend > skyBlend ? 0.035f : 0.025f;
         if (Math.abs(targetSkyBlend - skyBlend) <= speed) {
