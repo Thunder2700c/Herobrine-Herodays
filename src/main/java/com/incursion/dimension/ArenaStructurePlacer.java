@@ -184,18 +184,18 @@ public final class ArenaStructurePlacer {
         }
         overworld.setBlock(sitePos.offset(0, 0, 0), accent, Block.UPDATE_ALL);
         if (heroIndex == 1) {
-            // Apex MK: crashed reactor lab with glowing Arc Relay
-            overworld.setBlock(sitePos.offset(0, 1, 0), ModRegistry.ARC_RELAY.defaultBlockState(), Block.UPDATE_ALL);
+            // Apex MK: crashed reactor lab with glowing Arc Relay (sits on the floor at sitePos.y)
+            overworld.setBlock(sitePos, ModRegistry.ARC_RELAY.defaultBlockState(), Block.UPDATE_ALL);
             overworld.setBlock(sitePos.offset(2, 0, 0), Blocks.SEA_LANTERN.defaultBlockState(), Block.UPDATE_ALL);
             overworld.setBlock(sitePos.offset(-2, 0, 0), Blocks.SEA_LANTERN.defaultBlockState(), Block.UPDATE_ALL);
         } else if (heroIndex == 2) {
-            // Astral Warden: floating sanctum + 3 Stasis Lock crystal blocks to shatter
-            overworld.setBlock(sitePos.offset(0, 1, 0), Blocks.BEACON.defaultBlockState(), Block.UPDATE_ALL);
-            overworld.setBlock(sitePos.offset(3, 1, 0), ModRegistry.STASIS_LOCK.defaultBlockState(), Block.UPDATE_ALL);
-            overworld.setBlock(sitePos.offset(-2, 1, 3), ModRegistry.STASIS_LOCK.defaultBlockState(), Block.UPDATE_ALL);
-            overworld.setBlock(sitePos.offset(-2, 1, -3), ModRegistry.STASIS_LOCK.defaultBlockState(), Block.UPDATE_ALL);
+            // Astral Warden: sanctum beacon + 3 Stasis Lock crystal blocks sitting on the floor
+            overworld.setBlock(sitePos, Blocks.BEACON.defaultBlockState(), Block.UPDATE_ALL);
+            overworld.setBlock(sitePos.offset(3, 0, 0), ModRegistry.STASIS_LOCK.defaultBlockState(), Block.UPDATE_ALL);
+            overworld.setBlock(sitePos.offset(-2, 0, 3), ModRegistry.STASIS_LOCK.defaultBlockState(), Block.UPDATE_ALL);
+            overworld.setBlock(sitePos.offset(-2, 0, -3), ModRegistry.STASIS_LOCK.defaultBlockState(), Block.UPDATE_ALL);
         } else {
-            overworld.setBlock(sitePos.offset(0, 1, 0), Blocks.BEACON.defaultBlockState(), Block.UPDATE_ALL);
+            overworld.setBlock(sitePos, Blocks.BEACON.defaultBlockState(), Block.UPDATE_ALL);
         }
     }
 

@@ -7,18 +7,31 @@ import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.phys.Vec3;
-import org.joml.Matrix4f;
 
 /**
- * Client-side 3D world-space volumetric VFX bursts (clean-room MIT-style techniques adapted
- * from open-source Fabric VFX patterns like BBSVFX energy beams/slash arcs & orbital-laser rings).
- * Zero external library dependencies; uses MC 26.4.1 RenderTypes.lightning() batched submits.
+ * Client-side textured 3D world-space VFX bursts.
+ *
+ * v1.4.0 upgrade: every effect is now drawn with real artwork (soft shockwave rings, crescent slash
+ * arcs, plasma beam columns, radial sky-cracks and bloom glows) instead of flat untextured color quads.
+ * Textures live at assets/incursion/textures/vfx/*.png and are tinted per-effect via vertex color.
+ * Rendering uses the vanilla textured additive-style beacon-beam pipeline (POSITION_COLOR_TEX_LIGHTMAP,
+ * no depth write) so the effects never write into the depth buffer and glow over the world.
  */
 public final class VfxBurstManager {
     private static final int MAX_BURSTS = 48;
     private static final List<Burst> BURSTS = new ArrayList<>();
+    private static final int FULL_BRIGHT = 0xF000F0;
+
+    public static final Identifier TEX_SHOCKWAVE = Identifier.fromNamespaceAndPath("incursion", "textures/vfx/vfx_shockwave.png");
+    public static final Identifier TEX_SLASH = Identifier.fromNamespaceAndPath("incursion", "textures/vfx/vfx_slash.png");
+    public static final Identifier TEX_GLOW = Identifier.fromNamespaceAndPath("incursion", "textures/vfx/vfx_glow.png");
+    public static final Identifier TEX_PILLAR = Identifier.fromNamespaceAndPath("incursion", "textures/vfx/vfx_pillar.png");
+    public static final Identifier TEX_CRACK = Identifier.fromNamespaceAndPath("incursion", "textures/vfx/vfx_crack.png");
 
     private static final class Burst {
         final int kind; // 0=shockwave ring, 1=crescent slash arc, 2=volumetric sky pillar, 3=sky-crack halo
@@ -47,12 +60,23 @@ public final class VfxBurstManager {
     private VfxBurstManager() {
     }
 
+    /** Textured translucent/glowing render type (vanilla beacon-beam pipeline, no depth write). */
+    public static RenderType vfxType(Identifier texture) {
+        return RenderTypes.beaconBeam(texture, true);
+    }
+
     public static void addBurst(IncursionPackets.VfxBurstPayload p) {
         synchronized (BURSTS) {
             if (BURSTS.size() >= MAX_BURSTS) {
                 BURSTS.remove(0);
             }
             BURSTS.add(new Burst(p));
+        }
+    }
+
+    public static void clear() {
+        synchronized (BURSTS) {
+            BURSTS.clear();
         }
     }
 
@@ -70,17 +94,17 @@ public final class VfxBurstManager {
     }
 
     public static void submitWorldBursts(PoseStack poseStack, SubmitNodeCollector collector, Vec3 camPos) {
-        if (BURSTS.isEmpty()) {
-            return;
-        }
         List<Burst> snapshot;
         synchronized (BURSTS) {
+            if (BURSTS.isEmpty()) {
+                return;
+            }
             snapshot = new ArrayList<>(BURSTS);
         }
         for (Burst burst : snapshot) {
             float progress = Math.min(1.0f, burst.ageTicks / (float) burst.maxTicks);
             float alphaF = (1.0f - progress) * (1.0f - progress * 0.4f);
-            int alpha = Math.max(0, Math.min(220, Math.round(alphaF * 220)));
+            int alpha = Math.max(0, Math.min(235, Math.round(alphaF * 235)));
             if (alpha <= 4) {
                 continue;
             }
@@ -90,15 +114,70 @@ public final class VfxBurstManager {
             final float scale = burst.scale;
             final float yawRad = burst.yawRad;
             final int r = burst.r, g = burst.g, b = burst.b;
-            collector.submitCustomGeometry(poseStack, RenderTypes.lightning(), (pose, vc) -> {
-                Matrix4f mat = pose.pose();
-                switch (kind) {
-                    case 0 -> drawShockwaveRing(mat, vc, scale * (0.18f + 0.82f * easeOut(progress)), 0.35f + 0.65f * (1.0f - progress), 28, r, g, b, alpha);
-                    case 1 -> drawCrescentSlash(mat, vc, scale, yawRad, progress, r, g, b, alpha);
-                    case 2 -> drawVolumetricPillar(mat, vc, scale * (1.0f - progress * 0.55f), 54.0f, r, g, b, alpha);
-                    case 3 -> drawSkyCrackHalo(mat, vc, scale * (0.65f + 0.35f * easeOut(progress)), progress, r, g, b, alpha);
+            switch (kind) {
+                case 0 -> {
+                    final float ringRadius = scale * (0.22f + 0.95f * easeOut(progress));
+                    final float ringThickness = 0.35f + 0.65f * (1.0f - progress);
+                    int bright = Math.min(255, (int) (r + (255 - r) * 0.35f));
+                    int brightG = Math.min(255, (int) (g + (255 - g) * 0.35f));
+                    int brightB = Math.min(255, (int) (b + (255 - b) * 0.35f));
+                    collector.submitCustomGeometry(poseStack, vfxType(TEX_SHOCKWAVE), (pose, vc) -> {
+                        drawRing(pose, vc, ringRadius, 1.0f, r, g, b, alpha);
+                        if (progress < 0.7f) {
+                            // bright white-hot leading wave just inside the main ring
+                            drawRing(pose, vc, ringRadius * (0.72f + 0.1f * ringThickness), 1.0f, bright, brightG, brightB,
+                                (int) (alpha * 0.72f));
+                        }
+                    });
+                    if (progress < 0.42f) {
+                        final float flashR = scale * (0.45f + 1.2f * progress);
+                        final int flashA = Math.min(255, Math.round((1.0f - progress / 0.42f) * 235));
+                        final int fr = Math.min(255, r + 70), fg = Math.min(255, g + 70), fb = Math.min(255, b + 70);
+                        collector.submitCustomGeometry(poseStack, vfxType(TEX_GLOW), (pose, vc) ->
+                            drawGlowCross(pose, vc, flashR, 0.25f, fr, fg, fb, flashA)
+                        );
+                    }
                 }
-            });
+                case 1 -> {
+                    final float arcScale = scale * (0.82f + 0.26f * easeOut(Math.min(1.0f, progress * 1.6f)));
+                    collector.submitCustomGeometry(poseStack, vfxType(TEX_SLASH), (pose, vc) -> {
+                        drawSlashArc(pose, vc, arcScale, yawRad, 0.32f, r, g, b, alpha);
+                        // trailing after-image arc
+                        drawSlashArc(pose, vc, arcScale * 0.9f, yawRad, 0.46f, 255, 255, 255, (int) (alpha * 0.45f));
+                    });
+                    if (progress < 0.30f) {
+                        int flashA = Math.min(255, Math.round((1.0f - progress / 0.30f) * 200));
+                        collector.submitCustomGeometry(poseStack, vfxType(TEX_GLOW), (pose, vc) ->
+                            drawGlowCross(pose, vc, scale * 0.85f, 1.4f, 255, 245, 235, flashA)
+                        );
+                    }
+                }
+                case 2 -> {
+                    final float radius = scale * (1.0f - progress * 0.5f);
+                    final int core = Math.min(255, (int) (r + (255 - r) * 0.45f));
+                    final int coreG = Math.min(255, (int) (g + (255 - g) * 0.45f));
+                    final int coreB = Math.min(255, (int) (b + (255 - b) * 0.45f));
+                    collector.submitCustomGeometry(poseStack, vfxType(TEX_PILLAR), (pose, vc) -> {
+                        drawPillar(pose, vc, radius, 54.0f, r, g, b, alpha);
+                        drawPillar(pose, vc, radius * 0.46f, 54.0f, core, coreG, coreB, Math.min(255, (int) (alpha * 0.9f)));
+                    });
+                    if (progress < 0.6f) {
+                        int glowA = Math.min(255, Math.round((1.0f - progress / 0.6f) * 220));
+                        collector.submitCustomGeometry(poseStack, vfxType(TEX_GLOW), (pose, vc) ->
+                            drawGlowCross(pose, vc, radius * (2.6f + progress * 3.0f), 0.12f, core, coreG, coreB, glowA)
+                        );
+                    }
+                }
+                case 3 -> {
+                    final float crackRadius = scale * (0.65f + 0.5f * easeOut(progress));
+                    collector.submitCustomGeometry(poseStack, vfxType(TEX_CRACK), (pose, vc) -> {
+                        drawCrack(pose, vc, crackRadius, r, g, b, alpha);
+                        drawRing(pose, vc, crackRadius * 1.08f, 1.0f, 255, 255, 255, (int) (alpha * 0.35f));
+                    });
+                }
+                default -> {
+                }
+            }
             poseStack.popPose();
         }
     }
@@ -107,128 +186,137 @@ public final class VfxBurstManager {
         return 1.0f - (1.0f - t) * (1.0f - t) * (1.0f - t);
     }
 
-    static void drawShockwaveRing(Matrix4f mat, VertexConsumer vc, float radius, float thickness, int segments, int r, int g, int b, int a) {
-        float inner = Math.max(0.05f, radius - thickness);
-        for (int i = 0; i < segments; i++) {
-            double a0 = (Math.PI * 2.0 * i) / segments;
-            double a1 = (Math.PI * 2.0 * (i + 1)) / segments;
-            float c0 = (float) Math.cos(a0), s0 = (float) Math.sin(a0);
-            float c1 = (float) Math.cos(a1), s1 = (float) Math.sin(a1);
-            // Horizontal energy ring (double-sided)
-            quad(vc, mat,
-                c0 * inner, 0, s0 * inner, c0 * radius, 0, s0 * radius,
-                c1 * radius, 0, s1 * radius, c1 * inner, 0, s1 * inner,
-                r, g, b, a);
-            // Subtle vertical lip for 3D depth
-            quad(vc, mat,
-                c0 * radius, 0, s0 * radius, c1 * radius, 0, s1 * radius,
-                c1 * radius, thickness * 1.4f, s1 * radius, c0 * radius, thickness * 1.4f, s0 * radius,
-                r, g, b, a / 2);
-        }
+    // ------------------------------------------------------------------
+    // Textured VFX primitives (shared with VfxRenderers)
+    // ------------------------------------------------------------------
+
+    /** Double-sided textured quad. Vertices in order: bottom-left, bottom-right, top-right, top-left (CCW from front). */
+    public static void texturedQuad(PoseStack.Pose pose, VertexConsumer vc,
+                                    float x0, float y0, float z0, float u0, float v0,
+                                    float x1, float y1, float z1, float u1, float v1,
+                                    float x2, float y2, float z2, float u2, float v2,
+                                    float x3, float y3, float z3, float u3, float v3,
+                                    float nx, float ny, float nz,
+                                    int r, int g, int b, int a) {
+        // Front face
+        vertex(vc, pose, x0, y0, z0, u0, v0, nx, ny, nz, r, g, b, a);
+        vertex(vc, pose, x1, y1, z1, u1, v1, nx, ny, nz, r, g, b, a);
+        vertex(vc, pose, x2, y2, z2, u2, v2, nx, ny, nz, r, g, b, a);
+        vertex(vc, pose, x3, y3, z3, u3, v3, nx, ny, nz, r, g, b, a);
+        // Back face (reversed winding, flipped normal) so the quad is visible from both sides
+        vertex(vc, pose, x3, y3, z3, u3, v3, -nx, -ny, -nz, r, g, b, a);
+        vertex(vc, pose, x2, y2, z2, u2, v2, -nx, -ny, -nz, r, g, b, a);
+        vertex(vc, pose, x1, y1, z1, u1, v1, -nx, -ny, -nz, r, g, b, a);
+        vertex(vc, pose, x0, y0, z0, u0, v0, -nx, -ny, -nz, r, g, b, a);
     }
 
-    private static void drawCrescentSlash(Matrix4f mat, VertexConsumer vc, float scale, float yawRad, float progress, int r, int g, int b, int a) {
-        int segs = 16;
+    private static void vertex(VertexConsumer vc, PoseStack.Pose pose,
+                               float x, float y, float z, float u, float v,
+                               float nx, float ny, float nz, int r, int g, int b, int a) {
+        vc.addVertex(pose, x, y, z)
+            .setColor(r, g, b, a)
+            .setUv(u, v)
+            .setOverlay(OverlayTexture.NO_OVERLAY)
+            .setLight(FULL_BRIGHT)
+            .setNormal(pose, nx, ny, nz);
+    }
+
+    /** Horizontal textured ring on the XZ plane. The texture ring sits at 0.80 of the quad half-size. */
+    public static void drawRing(PoseStack.Pose pose, VertexConsumer vc, float radius, float unusedThickness,
+                                int r, int g, int b, int a) {
+        float half = radius / 0.80f;
+        texturedQuad(pose, vc,
+            -half, 0.02f, half, 0f, 1f,
+            half, 0.02f, half, 1f, 1f,
+            half, 0.02f, -half, 1f, 0f,
+            -half, 0.02f, -half, 0f, 0f,
+            0f, 1f, 0f, r, g, b, a);
+    }
+
+    /** Soft bloom glow as a horizontal + vertical cross so it reads from any camera angle. */
+    public static void drawGlowCross(PoseStack.Pose pose, VertexConsumer vc, float radius, float unusedLift,
+                                     int r, int g, int b, int a) {
+        // horizontal plane
+        texturedQuad(pose, vc,
+            -radius, 0.05f, radius, 0f, 1f,
+            radius, 0.05f, radius, 1f, 1f,
+            radius, 0.05f, -radius, 1f, 0f,
+            -radius, 0.05f, -radius, 0f, 0f,
+            0f, 1f, 0f, r, g, b, a);
+        // vertical plane (XY)
+        texturedQuad(pose, vc,
+            -radius, 0.05f, 0f, 0f, 1f,
+            radius, 0.05f, 0f, 1f, 1f,
+            radius, radius * 2f + 0.05f, 0f, 1f, 0f,
+            -radius, radius * 2f + 0.05f, 0f, 0f, 0f,
+            0f, 0f, 1f, (int) (r * 0.85f), (int) (g * 0.85f), (int) (b * 0.85f), (int) (a * 0.7f));
+        // vertical plane (ZY)
+        texturedQuad(pose, vc,
+            0f, 0.05f, radius, 0f, 1f,
+            0f, 0.05f, -radius, 1f, 1f,
+            0f, radius * 2f + 0.05f, -radius, 1f, 0f,
+            0f, radius * 2f + 0.05f, radius, 0f, 0f,
+            1f, 0f, 0f, (int) (r * 0.85f), (int) (g * 0.85f), (int) (b * 0.85f), (int) (a * 0.7f));
+    }
+
+    /** Crescent slash arc drawn as a single textured quad on the horizontal plane, yawed and slightly tilted. */
+    public static void drawSlashArc(PoseStack.Pose pose, VertexConsumer vc, float scale, float yawRad, float tiltRad,
+                                    int r, int g, int b, int a) {
         float cosY = (float) Math.cos(yawRad);
         float sinY = (float) Math.sin(yawRad);
-        float startAng = -1.25f + progress * 0.45f;
-        float endAng = 1.25f + progress * 0.25f;
-        float tilt = 0.28f;
-        for (int i = 0; i < segs; i++) {
-            float t0 = i / (float) segs;
-            float t1 = (i + 1) / (float) segs;
-            float ang0 = startAng + (endAng - startAng) * t0;
-            float ang1 = startAng + (endAng - startAng) * t1;
-            float w0 = (float) Math.sin(t0 * Math.PI) * scale * 0.34f * (1.0f - progress * 0.5f);
-            float w1 = (float) Math.sin(t1 * Math.PI) * scale * 0.34f * (1.0f - progress * 0.5f);
+        float cosT = (float) Math.cos(tiltRad);
+        float sinT = (float) Math.sin(tiltRad);
+        // local corner (lx, lz) -> yaw rotation + tilt around X
+        float[] p = new float[12];
+        float[] cx = {-scale, scale, scale, -scale};
+        float[] cz = {-scale, -scale, scale, scale};
+        float[] uu = {0f, 1f, 1f, 0f};
+        float[] vv = {1f, 1f, 0f, 0f};
+        for (int i = 0; i < 4; i++) {
+            float lx = cx[i], lz = cz[i];
+            float rx = lx * cosY - lz * sinY;
+            float rz = lx * sinY + lz * cosY;
+            float ry = lz * sinT; // lift the far edge slightly
+            p[i * 3] = rx;
+            p[i * 3 + 1] = ry * cosT + 0.12f;
+            p[i * 3 + 2] = rz;
+        }
+        texturedQuad(pose, vc,
+            p[0], p[1], p[2], uu[0], vv[0],
+            p[3], p[4], p[5], uu[1], vv[1],
+            p[6], p[7], p[8], uu[2], vv[2],
+            p[9], p[10], p[11], uu[3], vv[3],
+            0f, 1f, 0f, r, g, b, a);
+    }
 
-            float ox0 = (float) Math.cos(ang0) * scale, oz0 = (float) Math.sin(ang0) * scale;
-            float ix0 = (float) Math.cos(ang0) * (scale - w0), iz0 = (float) Math.sin(ang0) * (scale - w0);
-            float ox1 = (float) Math.cos(ang1) * scale, oz1 = (float) Math.sin(ang1) * scale;
-            float ix1 = (float) Math.cos(ang1) * (scale - w1), iz1 = (float) Math.sin(ang1) * (scale - w1);
-
-            float oy0 = oz0 * tilt, iy0 = iz0 * tilt;
-            float oy1 = oz1 * tilt, iy1 = iz1 * tilt;
-
-            // Rotate by yaw around Y
-            quad(vc, mat,
-                rotX(ix0, iz0, cosY, sinY), iy0, rotZ(ix0, iz0, cosY, sinY),
-                rotX(ox0, oz0, cosY, sinY), oy0, rotZ(ox0, oz0, cosY, sinY),
-                rotX(ox1, oz1, cosY, sinY), oy1, rotZ(ox1, oz1, cosY, sinY),
-                rotX(ix1, iz1, cosY, sinY), iy1, rotZ(ix1, iz1, cosY, sinY),
-                255, 255, 255, a);
-            quad(vc, mat,
-                rotX(ix0, iz0, cosY, sinY), iy0 - 0.14f, rotZ(ix0, iz0, cosY, sinY),
-                rotX(ox0, oz0, cosY, sinY), oy0 + 0.14f, rotZ(ox0, oz0, cosY, sinY),
-                rotX(ox1, oz1, cosY, sinY), oy1 + 0.14f, rotZ(ox1, oz1, cosY, sinY),
-                rotX(ix1, iz1, cosY, sinY), iy1 - 0.14f, rotZ(ix1, iz1, cosY, sinY),
-                r, g, b, (int) (a * 0.72f));
+    /** Volumetric-looking plasma column built from three crossed textured planes. */
+    public static void drawPillar(PoseStack.Pose pose, VertexConsumer vc, float radius, float height,
+                                  int r, int g, int b, int a) {
+        float halfWidth = radius * 1.55f;
+        for (int k = 0; k < 3; k++) {
+            double ang = k * (Math.PI / 3.0);
+            float dx = (float) Math.cos(ang);
+            float dz = (float) Math.sin(ang);
+            float x0 = -dx * halfWidth, z0 = -dz * halfWidth;
+            float x1 = dx * halfWidth, z1 = dz * halfWidth;
+            texturedQuad(pose, vc,
+                x0, 0f, z0, 0f, 1f,
+                x1, 0f, z1, 1f, 1f,
+                x1, height, z1, 1f, 0f,
+                x0, height, z0, 0f, 0f,
+                dz, 0f, -dx, r, g, b, a);
         }
     }
 
-    static void drawVolumetricPillar(Matrix4f mat, VertexConsumer vc, float radius, float height, int r, int g, int b, int a) {
-        int sides = 10;
-        // Inner white-hot core
-        float coreR = radius * 0.42f;
-        for (int i = 0; i < sides; i++) {
-            double a0 = (Math.PI * 2.0 * i) / sides;
-            double a1 = (Math.PI * 2.0 * (i + 1)) / sides;
-            float x0 = (float) Math.cos(a0) * coreR, z0 = (float) Math.sin(a0) * coreR;
-            float x1 = (float) Math.cos(a1) * coreR, z1 = (float) Math.sin(a1) * coreR;
-            quad(vc, mat, x0, 0, z0, x1, 0, z1, x1, height, z1, x0, height, z0, 255, 255, 255, a);
-        }
-        // Outer translucent plasma shell
-        for (int i = 0; i < sides; i++) {
-            double a0 = (Math.PI * 2.0 * i) / sides;
-            double a1 = (Math.PI * 2.0 * (i + 1)) / sides;
-            float x0 = (float) Math.cos(a0) * radius, z0 = (float) Math.sin(a0) * radius;
-            float x1 = (float) Math.cos(a1) * radius, z1 = (float) Math.sin(a1) * radius;
-            quad(vc, mat, x0, 0, z0, x1, 0, z1, x1, height, z1, x0, height, z0, r, g, b, a / 2);
-        }
-    }
-
-    private static void drawSkyCrackHalo(Matrix4f mat, VertexConsumer vc, float radius, float progress, int r, int g, int b, int a) {
-        drawShockwaveRing(mat, vc, radius, 0.9f, 24, r, g, b, a);
-        // Jagged radial crack spokes pointing inward/outward
-        int spokes = 12;
-        float spin = progress * 0.8f;
-        for (int i = 0; i < spokes; i++) {
-            double ang = spin + (Math.PI * 2.0 * i) / spokes;
-            float len = (i % 2 == 0) ? radius * 0.55f : radius * 0.35f;
-            float cx = (float) Math.cos(ang), cz = (float) Math.sin(ang);
-            float px = -cz * 0.22f, pz = cx * 0.22f;
-            quad(vc, mat,
-                cx * radius - px, 0, cz * radius - pz,
-                cx * radius + px, 0, cz * radius + pz,
-                cx * (radius + len), (i % 2 == 0 ? 0.9f : -0.6f), cz * (radius + len),
-                cx * (radius + len * 0.5f), 0.1f, cz * (radius + len * 0.5f),
-                r, g, b, a);
-        }
-    }
-
-    private static float rotX(float x, float z, float cosY, float sinY) {
-        return x * cosY - z * sinY;
-    }
-
-    private static float rotZ(float x, float z, float cosY, float sinY) {
-        return x * sinY + z * cosY;
-    }
-
-    static void quad(VertexConsumer vc, Matrix4f mat,
-                     float x0, float y0, float z0,
-                     float x1, float y1, float z1,
-                     float x2, float y2, float z2,
-                     float x3, float y3, float z3,
-                     int r, int g, int b, int a) {
-        // Front face
-        vc.addVertex(mat, x0, y0, z0).setColor(r, g, b, a);
-        vc.addVertex(mat, x1, y1, z1).setColor(r, g, b, a);
-        vc.addVertex(mat, x2, y2, z2).setColor(r, g, b, a);
-        vc.addVertex(mat, x3, y3, z3).setColor(r, g, b, a);
-        // Back face (always visible regardless of camera angle!)
-        vc.addVertex(mat, x3, y3, z3).setColor(r, g, b, a);
-        vc.addVertex(mat, x2, y2, z2).setColor(r, g, b, a);
-        vc.addVertex(mat, x1, y1, z1).setColor(r, g, b, a);
-        vc.addVertex(mat, x0, y0, z0).setColor(r, g, b, a);
+    /** Radial glowing fracture halo on the horizontal plane. */
+    public static void drawCrack(PoseStack.Pose pose, VertexConsumer vc, float radius,
+                                 int r, int g, int b, int a) {
+        float half = radius / 0.80f;
+        texturedQuad(pose, vc,
+            -half, 0.06f, half, 0f, 1f,
+            half, 0.06f, half, 1f, 1f,
+            half, 0.06f, -half, 1f, 0f,
+            -half, 0.06f, -half, 0f, 0f,
+            0f, 1f, 0f, r, g, b, a);
     }
 }

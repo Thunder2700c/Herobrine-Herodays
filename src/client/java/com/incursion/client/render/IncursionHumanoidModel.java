@@ -38,6 +38,7 @@ public class IncursionHumanoidModel extends HumanoidModel<IncursionHumanoidRende
             this.leftArm.zRot = -0.45f;
             this.rightLeg.xRot = 0.1f;
             this.leftLeg.xRot = -0.1f;
+            CinematicPoseManager.applyToModel(this, state.entityId, t);
             return;
         }
         if (state.isKneeling) {
@@ -47,6 +48,7 @@ public class IncursionHumanoidModel extends HumanoidModel<IncursionHumanoidRende
             this.leftArm.xRot = -0.25f;
             this.rightLeg.xRot = -1.15f;
             this.leftLeg.xRot = 0.65f;
+            CinematicPoseManager.applyToModel(this, state.entityId, t);
             return;
         }
         if (state.isLevitating) {
@@ -56,6 +58,7 @@ public class IncursionHumanoidModel extends HumanoidModel<IncursionHumanoidRende
             this.leftArm.zRot = -0.42f;
             this.rightLeg.xRot = 0.28f + Mth.sin(t * 0.25f) * 0.08f;
             this.leftLeg.xRot = 0.12f - Mth.sin(t * 0.25f) * 0.08f;
+            CinematicPoseManager.applyToModel(this, state.entityId, t);
             return;
         }
         if (state.isFlying) {
@@ -65,6 +68,7 @@ public class IncursionHumanoidModel extends HumanoidModel<IncursionHumanoidRende
             this.leftArm.zRot = -0.30f;
             this.rightLeg.xRot = 0.22f;
             this.leftLeg.xRot = 0.16f;
+            CinematicPoseManager.applyToModel(this, state.entityId, t);
             return;
         }
         if (state.isAttacking) {

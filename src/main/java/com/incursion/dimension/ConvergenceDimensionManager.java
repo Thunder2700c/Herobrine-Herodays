@@ -52,15 +52,29 @@ public final class ConvergenceDimensionManager {
         activeHandle = fantasy.getOrOpenPersistentLevel(CONVERGENCE_ID, config);
         activeHandle.setTickWhenEmpty(false);
         ServerLevel level = activeHandle.asLevel();
-        // Force-load central 5x5 chunks while Act III/IV are active
-        for (int cx = -2; cx <= 2; cx++) {
-            for (int cz = -2; cz <= 2; cz++) {
+        // Force-load central 7x7 chunks (covers full 38-block arena radius) while Act III/IV are active
+        for (int cx = -3; cx <= 3; cx++) {
+            for (int cz = -3; cz <= 3; cz++) {
                 level.setChunkForced(cx, cz, true);
             }
         }
         ArenaStructurePlacer.ensureArenaBuilt(level);
         IncursionWorldState.get(server.overworld()).setConvergenceOpen(true);
         return level;
+    }
+
+    /** Re-opens the persistent Convergence Rift level after a server restart if Act III/IV is in progress. */
+    public static void ensureActiveLevelLoaded(MinecraftServer server) {
+        var ws = IncursionWorldState.get(server.overworld());
+        if (ws.getPhase() == com.incursion.state.IncursionPhase.CLASH || ws.getPhase() == com.incursion.state.IncursionPhase.MEGAWAR) {
+            if (getIfOpen(server) == null) {
+                getOrOpen(server);
+            }
+        }
+    }
+
+    public static void resetHandle() {
+        activeHandle = null;
     }
 
     public static ServerLevel getIfOpen(MinecraftServer server) {
@@ -104,8 +118,8 @@ public final class ConvergenceDimensionManager {
         returnAllPlayersToOverworld(server);
         if (activeHandle != null) {
             ServerLevel level = activeHandle.asLevel();
-            for (int cx = -2; cx <= 2; cx++) {
-                for (int cz = -2; cz <= 2; cz++) {
+            for (int cx = -3; cx <= 3; cx++) {
+                for (int cz = -3; cz <= 3; cz++) {
                     level.setChunkForced(cx, cz, false);
                 }
             }

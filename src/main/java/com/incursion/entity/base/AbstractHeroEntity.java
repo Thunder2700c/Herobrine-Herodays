@@ -356,12 +356,19 @@ public abstract class AbstractHeroEntity extends PathfinderMob {
         return this.entityData.get(DATA_ATTACKING);
     }
 
-    protected void dealHeroDamage(ServerLevel level, LivingEntity target, float amount) {
+    public void dealHeroDamage(ServerLevel level, LivingEntity target, float amount) {
         if (!isHostileTo(target)) {
             return;
         }
         int cmdLv = com.incursion.state.IncursionWorldState.get(level.getServer().overworld()).getCommandLevel();
         float scaled = getFaction().isAlliedWithPlayer() ? amount * (1.0f + cmdLv * 0.15f) : amount;
+        if (sparringMode && target instanceof Player player) {
+            // Sparring match is non-lethal: leave the player at least 2 HP.
+            scaled = Math.min(scaled, Math.max(0.0f, player.getHealth() - 2.0f));
+            if (scaled <= 0.0f) {
+                return;
+            }
+        }
         target.hurtServer(level, this.damageSources().mobAttack(this), scaled);
     }
 
@@ -398,6 +405,7 @@ public abstract class AbstractHeroEntity extends PathfinderMob {
         output.putInt("IncursionStance", getStance().id());
         output.putBoolean("IncursionSparring", sparringMode);
         output.putBoolean("IncursionRecruited", recruitedAlly);
+        output.putInt("IncursionDownedTicks", this.entityData.get(DATA_DOWNED_TICKS));
     }
 
     @Override
@@ -408,5 +416,7 @@ public abstract class AbstractHeroEntity extends PathfinderMob {
         setStance(HeroStance.byId(input.getIntOr("IncursionStance", HeroStance.FOLLOW.id())));
         this.sparringMode = input.getBooleanOr("IncursionSparring", false);
         this.recruitedAlly = input.getBooleanOr("IncursionRecruited", false);
+        int downed = input.getIntOr("IncursionDownedTicks", 0);
+        this.entityData.set(DATA_DOWNED_TICKS, Math.max(0, downed));
     }
 }

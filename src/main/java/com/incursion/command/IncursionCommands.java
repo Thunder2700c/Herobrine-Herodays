@@ -76,13 +76,14 @@ public final class IncursionCommands {
                     .executes(ctx -> {
                         ServerPlayer sp = ctx.getSource().getPlayerOrException();
                         MinecraftServer server = ctx.getSource().getServer();
-                        CutsceneDirector.endCurrentCutscene(server);
+                        CutsceneDirector.abortCurrentCutscene(server);
                         com.incursion.story.WorldEventDirector.clear();
                         FinalBreathHandler.clear();
                         IncursionWorldState ws = IncursionWorldState.get(server.overworld());
                         ws.setPhase(IncursionPhase.DORMANT);
                         ws.setStoryLocked(true);
                         ws.setPrologueDone(false);
+                        resetRuntimeState(server);
                         CutsceneDirector.startPrologue(server, sp);
                         ctx.getSource().sendSuccess(() -> Component.literal("§dReplaying Full Netherite Prologue Cutscene!"), true);
                         return 1;
@@ -105,12 +106,14 @@ public final class IncursionCommands {
                 .then(Commands.literal("reset")
                     .executes(ctx -> {
                         MinecraftServer server = ctx.getSource().getServer();
-                        CutsceneDirector.endCurrentCutscene(server);
+                        CutsceneDirector.abortCurrentCutscene(server);
                         com.incursion.story.WorldEventDirector.clear();
                         FinalBreathHandler.clear();
                         IncursionTickHandler.clearBossBars();
                         ConvergenceDimensionManager.deleteOrClose(server, true);
-                        IncursionWorldState.get(server.overworld()).resetAll();
+                        IncursionWorldState ws = IncursionWorldState.get(server.overworld());
+                        ws.resetAll();
+                        resetRuntimeState(server);
                         for (ServerPlayer p : server.getPlayerList().getPlayers()) {
                             ServerPlayNetworking.send(p, new IncursionPackets.AtmospherePayload(0, 0f, 0));
                         }
@@ -121,15 +124,40 @@ public final class IncursionCommands {
         });
     }
 
+    private static void resetRuntimeState(MinecraftServer server) {
+        FinalBreathHandler.clear();
+        ClashDirector.reset();
+        MegawarWaveDirector.reset();
+        RecruitmentDirector.reset();
+        com.incursion.story.WorldEventDirector.clear();
+        CutsceneDirector.abortCurrentCutscene(server);
+        net.minecraft.world.phys.AABB full = new net.minecraft.world.phys.AABB(-30000000, -128, -30000000, 30000000, 512, 30000000);
+        for (ServerLevel sl : server.getAllLevels()) {
+            for (var boss : sl.getEntitiesOfClass(com.incursion.entity.herobrine.AbstractHerobrineEntity.class, full)) {
+                boss.setPermanentlyInvulnerable(false);
+                boss.setLevitating(false);
+                boss.setNoGravity(false);
+                boss.discard();
+            }
+            for (var hero : sl.getEntitiesOfClass(com.incursion.entity.base.AbstractHeroEntity.class, full)) {
+                hero.discard();
+            }
+        }
+    }
+
     private static void jumpToPhase(MinecraftServer server, ServerPlayer sp, IncursionPhase phase) {
         ServerLevel ow = server.overworld();
         IncursionWorldState ws = IncursionWorldState.get(ow);
         switch (phase) {
             case DORMANT -> {
-                FinalBreathHandler.clear();
-                IncursionTickHandler.clearBossBars();
+                CutsceneDirector.abortCurrentCutscene(server);
                 ConvergenceDimensionManager.deleteOrClose(server, true);
                 ws.resetAll();
+                resetRuntimeState(server);
+                IncursionTickHandler.clearBossBars();
+                for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+                    ServerPlayNetworking.send(p, new IncursionPackets.AtmospherePayload(0, 0f, 0));
+                }
             }
             case INCURSION_ACTIVE -> {
                 var prime = new HerobrineEntities.HerobrinePrimeEntity(ModRegistry.HEROBRINE_PRIME, sp.level());

@@ -15,9 +15,8 @@ import java.util.List;
 public final class IncursionHudOverlay implements HudElement {
     @Override
     public void update(DeltaTracker deltaTracker) {
-        if (!IncursionClientState.isCameraOverridden()) {
-            IncursionClientState.tickClient();
-        }
+        // Client state ticking is handled once per game tick in IncursionClientMod (20 TPS),
+        // never from the render-rate HUD element.
     }
 
     @Override
@@ -73,9 +72,10 @@ public final class IncursionHudOverlay implements HudElement {
         if (IncursionClientState.phaseIndex <= 0 && IncursionClientState.essence <= 0) {
             return;
         }
-        int x = 8;
-        int y = 8;
         int panelW = 152;
+        // Top-right anchoring keeps the tracker clear of mobile touch controls that cluster top-left.
+        int x = Math.max(8, sw - panelW - 8);
+        int y = 8;
         int heroRows = IncursionClientState.heroes.size();
         int panelH = 38 + heroRows * 13 + (IncursionClientState.phaseIndex == 4 ? 16 : 0);
 
@@ -165,13 +165,13 @@ public final class IncursionHudOverlay implements HudElement {
         int panelW = Math.min(340, sw - 40);
         int textW = panelW - 22;
 
-        // Subtle typewriter reveal over first 28 ticks
+        // Subtle typewriter reveal over first 28 ticks; lay out from the FULL text so the
+        // panel never jumps or rewraps while characters are being revealed.
         String full = IncursionClientState.captionBody;
         int visibleLen = Math.min(full.length(), Math.max(1, (elapsed * 3)));
-        String shown = full.substring(0, visibleLen);
-        List<FormattedCharSequence> lines = font.split(Component.literal(shown), textW);
+        List<FormattedCharSequence> fullLines = font.split(Component.literal(full), textW);
 
-        int panelH = 26 + lines.size() * 11;
+        int panelH = 26 + fullLines.size() * 11;
         int x = (sw - panelW) / 2;
         int y = Math.max(46, sh - 78 - panelH);
 
@@ -190,8 +190,22 @@ public final class IncursionHudOverlay implements HudElement {
 
         int ly = y + 18;
         int textColor = (accentAlpha << 24) | 0xFFF5E8;
-        for (FormattedCharSequence line : lines) {
-            g.text(font, line, tx, ly, textColor, false);
+        int remaining = visibleLen;
+        for (FormattedCharSequence line : fullLines) {
+            if (remaining <= 0) {
+                break;
+            }
+            StringBuilder sb = new StringBuilder();
+            line.accept((idx, style, cp) -> {
+                sb.appendCodePoint(cp);
+                return true;
+            });
+            String lineStr = sb.toString();
+            int take = Math.min(remaining, lineStr.length());
+            if (take > 0) {
+                g.text(font, Component.literal(lineStr.substring(0, take)), tx, ly, textColor, false);
+            }
+            remaining -= take;
             ly += 11;
         }
     }

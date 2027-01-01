@@ -1,6 +1,8 @@
 package com.incursion.mixin.client;
 
 import com.incursion.client.IncursionClientState;
+import com.incursion.client.render.CubePlanetSkyRenderer;
+import com.mojang.renderpearl.api.commands.RenderPass;
 import net.minecraft.client.Camera;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.SkyRenderer;
@@ -32,7 +34,7 @@ public abstract class SkyRendererMixin {
         if (blend <= 0.01f) {
             return;
         }
-        int mood = IncursionClientState.skyMood;
+        int mood = IncursionClientState.renderSkyMood;
         if (state.skybox == DimensionType.Skybox.END) {
             if (mood == 2 || mood == 3 || IncursionClientState.flashTicks > 0) {
                 float pulse = IncursionClientState.flashTicks > 0 ? 0.85f : (0.18f + 0.12f * (float) Math.sin((level.getGameTime() + partialTick) * 0.08));
@@ -45,18 +47,19 @@ public abstract class SkyRendererMixin {
         }
         float tr, tg, tb, hr, hg, hb, starTarget;
         if (mood == 1) {
-            // Dark destruction sky so glowing colliding Cube Earths pop sharply!
-            tr = 0.055f; tg = 0.015f; tb = 0.045f;
-            hr = 0.78f; hg = 0.10f; hb = 0.22f;
-            starTarget = 0.95f;
+            // Deep-space indigo with a restrained crimson horizon, so the realistic Earth
+            // and the colliding planets read clearly against a dark starfield.
+            tr = 0.012f; tg = 0.014f; tb = 0.038f;
+            hr = 0.48f; hg = 0.07f; hb = 0.20f;
+            starTarget = 1.0f;
         } else if (mood == 2) {
-            tr = 0.10f; tg = 0.05f; tb = 0.24f;
-            hr = 0.12f; hg = 0.82f; hb = 0.96f;
-            starTarget = 0.65f;
+            tr = 0.018f; tg = 0.030f; tb = 0.085f;
+            hr = 0.10f; hg = 0.66f; hb = 0.92f;
+            starTarget = 0.85f;
         } else if (mood == 3) {
-            tr = 0.14f; tg = 0.02f; tb = 0.07f;
-            hr = 0.95f; hg = 0.22f; hb = 0.18f;
-            starTarget = 0.88f;
+            tr = 0.045f; tg = 0.008f; tb = 0.022f;
+            hr = 0.85f; hg = 0.14f; hb = 0.14f;
+            starTarget = 0.95f;
         } else if (mood == 4) {
             tr = 0.88f; tg = 0.62f; tb = 0.34f;
             hr = 1.0f; hg = 0.84f; hb = 0.44f;
@@ -73,6 +76,21 @@ public abstract class SkyRendererMixin {
         );
         state.sunriseAndSunsetColor = new Vector4f(hr, hg, hb, Math.min(0.95f, 0.75f * blend));
         state.starBrightness = lerp(state.starBrightness, starTarget, blend);
+    }
+
+    /**
+     * Draws the Incursion planets (Earth-Prime orb + colliding Earths) inside the real sky pass,
+     * after vanilla sky disc / sunrise / sun / moon / stars. Uses the vanilla CELESTIAL pipeline so
+     * the planets are never fogged, culled by render distance, or covered by clouds.
+     */
+    @Inject(method = "render", at = @At("TAIL"))
+    private void incursion$renderSkyPlanets(
+        SkyRenderState state,
+        RenderPass pass,
+        Vector4f fogColor,
+        CallbackInfo ci
+    ) {
+        CubePlanetSkyRenderer.renderSky(pass, state);
     }
 
     private static float lerp(float a, float b, float t) {

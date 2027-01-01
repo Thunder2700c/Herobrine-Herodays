@@ -79,7 +79,7 @@ public abstract class CameraMixin {
                 double nz = lerp(cz, this.position.z, e);
                 float nYaw = lerpAngle(cutYaw, this.yRot, e);
                 float nPitch = (float) lerp(cutPitch, this.xRot, e);
-                this.detached = e < 0.90f;
+                this.detached = e < 1.0f;
                 this.setPosition(nx, ny, nz);
                 this.setRotation(nYaw, nPitch);
             }

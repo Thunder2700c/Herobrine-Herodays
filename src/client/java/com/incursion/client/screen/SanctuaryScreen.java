@@ -65,9 +65,14 @@ public class SanctuaryScreen extends Screen {
     private void addStatRow(int x, int y, int panelW, int statIndex, String label, int lv) {
         int cost = upgradeCost(lv);
         String btnText = lv >= 10 ? (label + " [MAX]") : (label + " Lv." + lv + "  (" + cost + " Essence)");
+        final Button[] holder = new Button[1];
         Button b = Button.builder(Component.literal(btnText), btn -> {
+            if (holder[0] != null) {
+                holder[0].active = false; // prevent double-click buying two levels before the refreshed screen arrives
+            }
             ClientPlayNetworking.send(new IncursionPackets.SanctuaryActionPayload(statIndex));
         }).bounds(x, y, panelW, 20).build();
+        holder[0] = b;
         b.active = lv < 10 && data.essence() >= cost;
         this.addRenderableWidget(b);
     }

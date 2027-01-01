@@ -18,6 +18,8 @@ import net.minecraft.world.entity.LightningBolt;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.Vec3;
 
 public final class HerobrineEntities {
@@ -123,7 +125,8 @@ public final class HerobrineEntities {
                 if (!shieldAt70Used && ratio <= 0.70f) {
                     shieldAt70Used = true;
                     setRiftShielded(true);
-                } else if (!shieldAt35Used && ratio <= 0.35f) {
+                }
+                if (!shieldAt35Used && ratio <= 0.35f) {
                     shieldAt35Used = true;
                     setRiftShielded(true);
                 }
@@ -172,6 +175,34 @@ public final class HerobrineEntities {
                         sl.playSound(null, blockPosition(), SoundEvents.LIGHTNING_BOLT_THUNDER, SoundSource.HOSTILE, 0.85f, 1.3f);
                     }
                 }
+            }
+        }
+
+        @Override
+        protected void addAdditionalSaveData(ValueOutput output) {
+            super.addAdditionalSaveData(output);
+            output.putBoolean("IncursionOvercharged", overcharged);
+            output.putBoolean("IncursionShield70", shieldAt70Used);
+            output.putBoolean("IncursionShield35", shieldAt35Used);
+            output.putBoolean("IncursionActOnePhase2", actOnePhase2Used);
+            output.putBoolean("IncursionRiftShielded", isRiftShielded());
+            output.putFloat("IncursionHealth", getHealth());
+        }
+
+        @Override
+        protected void readAdditionalSaveData(ValueInput input) {
+            super.readAdditionalSaveData(input);
+            boolean oc = input.getBooleanOr("IncursionOvercharged", false);
+            if (oc) {
+                setOvercharged(true);
+            }
+            shieldAt70Used = input.getBooleanOr("IncursionShield70", false);
+            shieldAt35Used = input.getBooleanOr("IncursionShield35", false);
+            actOnePhase2Used = input.getBooleanOr("IncursionActOnePhase2", false);
+            setRiftShielded(input.getBooleanOr("IncursionRiftShielded", false));
+            float savedHp = input.getFloatOr("IncursionHealth", getHealth());
+            if (savedHp > 0.0f) {
+                setHealth(Math.min(savedHp, getMaxHealth()));
             }
         }
 

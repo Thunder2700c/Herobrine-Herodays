@@ -1,144 +1,193 @@
 package com.incursion.client.render;
 
 import com.incursion.client.IncursionClientState;
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.math.Axis;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.ByteBufferBuilder;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.MeshData;
+import com.mojang.blaze3d.vertex.VertexFormat;
+import com.mojang.renderpearl.api.buffers.GpuBuffer;
+import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
+import com.mojang.renderpearl.api.commands.RenderPass;
+import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
+import com.mojang.renderpearl.api.textures.GpuSampler;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.SubmitNodeCollector;
-import net.minecraft.client.renderer.rendertype.RenderTypes;
-import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.client.renderer.SkyRenderer;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
+import net.minecraft.client.renderer.state.level.SkyRenderState;
+import net.minecraft.client.renderer.texture.TextureHandle;
+import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.level.dimension.DimensionType;
 import org.joml.Matrix4f;
+import org.joml.Vector4f;
 
 /**
- * Renders the iconic Secret Wars / Incursion sky phenomenon in real 3D:
- * - Side A (North sky): TWO approaching Minecraft Cube Earths drifting closer together
- *   with glowing rift lightning arcs snapping between them.
- * - Side B (Opposite South sky): TWO half-destroyed colliding Cube Planets slammed together
- *   with a blazing magma-violet fault seam and drifting shattered cube debris chunks!
- * Textures live at assets/incursion/textures/environment/{earth_prime_planet,earth_b_planet}.png
- * so they can be swapped with custom generated artwork anytime.
+ * Renders the Incursion sky planets inside Minecraft's real sky pass (RenderPearl pipeline, MC 26.4.1).
+ *
+ * Earlier builds submitted the planets through the world renderer ~108 blocks away, where distance fog,
+ * render-distance culling and vanilla clouds completely hid them. Drawing them in {@code SkyRenderer.render}
+ * with the vanilla CELESTIAL sky pipeline (same one used by the sun/moon) means they are depth-independent,
+ * fog-free, always visible and rendered at full texture detail.
+ *
+ * Artwork lives at:
+ *   assets/incursion/textures/environment/earth_prime_orb.png       (realistic Earth globe)
+ *   assets/incursion/textures/environment/earth_collision_orb.png   (two colliding Earths)
  */
 public final class CubePlanetSkyRenderer {
     private static final Identifier TEX_EARTH_PRIME =
-        Identifier.fromNamespaceAndPath("incursion", "textures/environment/earth_prime_planet.png");
-    private static final Identifier TEX_EARTH_B =
-        Identifier.fromNamespaceAndPath("incursion", "textures/environment/earth_b_planet.png");
-    private static final int FULL_BRIGHT = 0xF000F0;
+        Identifier.fromNamespaceAndPath("incursion", "textures/environment/earth_prime_orb.png");
+    private static final Identifier TEX_EARTH_COLLISION =
+        Identifier.fromNamespaceAndPath("incursion", "textures/environment/earth_collision_orb.png");
+
+    private static final float SKY_DISTANCE = 100.0f;
+
+    private static volatile GpuBuffer quadBuffer;
 
     private CubePlanetSkyRenderer() {
     }
 
-    public static void submitSkyPlanets(PoseStack poseStack, SubmitNodeCollector collector) {
-        int mood = IncursionClientState.skyMood;
-        if (mood < 1 || mood > 3) {
+    /**
+     * Called from {@code SkyRendererMixin} at the tail of {@code SkyRenderer.render}.
+     */
+    public static void renderSky(RenderPass pass, SkyRenderState state) {
+        float blend = IncursionClientState.getSkyBlend();
+        int mood = IncursionClientState.renderSkyMood;
+        if (blend <= 0.01f || mood < 1 || mood > 3) {
+            return;
+        }
+        if (state == null || (state.skybox != DimensionType.Skybox.OVERWORLD && state.skybox != DimensionType.Skybox.END) || state.hasSkyOccluder) {
             return;
         }
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) {
             return;
         }
-        float time = (mc.level.getGameTime() % 24000L) * 0.01f;
-        float approach = mood == 1 ? (0.35f + 0.15f * (float) Math.sin(time * 0.4f)) : (mood == 2 ? 0.65f : 0.85f);
+        GpuBuffer quad = ensureQuad();
+        if (quad == null) {
+            return;
+        }
+        TextureManager textureManager = mc.getTextureManager();
+        float time = (float) ((mc.level.getGameTime() * 0.05) % 1_000_000.0);
 
-        // SIDE A (North sky: -Z): Two Cube Earths approaching each other!
-        float gap = 36.0f - approach * 16.0f;
-        poseStack.pushPose();
-        poseStack.translate(-gap * 0.5f, 58.0f, -108.0f);
-        poseStack.rotateDegrees(Axis.YP, time * 4.5f + 22.0f);
-        poseStack.rotateDegrees(Axis.XP, 16.0f);
-        drawTexturedCube(poseStack, collector, TEX_EARTH_PRIME, 14.5f, 255, 255, 255, 245);
-        poseStack.popPose();
+        CompiledRenderPipeline pipeline = RenderSystem.getCompiledPipeline(
+            RenderPipelines.sky(new RenderPipelines.SkyParameters(SkyRenderer.SkyElement.CELESTIAL)),
+            pass.activeSubpass()
+        );
 
-        poseStack.pushPose();
-        poseStack.translate(gap * 0.5f, 61.0f, -104.0f);
-        poseStack.rotateDegrees(Axis.YP, -time * 5.0f - 18.0f);
-        poseStack.rotateDegrees(Axis.ZP, 18.0f);
-        drawTexturedCube(poseStack, collector, TEX_EARTH_B, 14.0f, 255, 225, 240, 245);
-        poseStack.popPose();
+        // ---- SOUTH SKY (+Z): the living Earth-Prime globe, rising over the horizon ----
+        float drift = (float) Math.sin(time * 0.35f) * 1.8f;
+        float bob = (float) Math.sin(time * 0.22f) * 1.2f;
+        float spin = (float) Math.sin(time * 0.12f) * 4.0f;
+        float earthSize = mood == 1 ? 25.0f : (mood == 2 ? 22.0f : 20.0f);
+        float er = mood == 3 ? 1.0f : 1.0f;
+        float eg = mood == 3 ? 0.52f : (mood == 2 ? 0.92f : 1.0f);
+        float eb = mood == 3 ? 0.56f : (mood == 2 ? 1.0f : 1.0f);
+        drawOrb(pass, pipeline, quad, textureManager, TEX_EARTH_PRIME,
+            /*azimuth*/ 12.0f + drift, /*elevation*/ 26.0f + bob, earthSize, spin,
+            er, eg, eb, blend);
 
-        // Glowing rift arc bridging the approaching pair
-        poseStack.pushPose();
-        poseStack.translate(0.0f, 59.5f, -106.0f);
-        collector.submitCustomGeometry(poseStack, RenderTypes.lightning(), (pose, vc) -> {
-            Matrix4f m = pose.pose();
-            float w = gap * 0.48f;
-            float jitter = (float) Math.sin(time * 22.0f) * 2.2f;
-            VfxBurstManager.quad(vc, m, -w, -1.2f, 0, 0, jitter - 1.6f, 0, 0, jitter + 1.6f, 0, -w, 1.2f, 0, 255, 70, 140, 210);
-            VfxBurstManager.quad(vc, m, 0, jitter - 1.6f, 0, w, -1.2f, 0, w, 1.2f, 0, 0, jitter + 1.6f, 0, 80, 230, 255, 210);
-        });
-        poseStack.popPose();
+        // ---- NORTH SKY (-Z): the iconic collision of two Earths tearing the sky open ----
+        float collisionSize = mood == 3 ? 34.0f : (mood == 2 ? 30.0f : 28.0f);
+        float cr = 1.0f;
+        float cg = mood == 3 ? 0.62f : (mood == 2 ? 0.88f : 0.96f);
+        float cb = mood == 3 ? 0.64f : 1.0f;
+        drawOrb(pass, pipeline, quad, textureManager, TEX_EARTH_COLLISION,
+            /*azimuth*/ -10.0f - drift * 0.6f, /*elevation*/ -(23.0f - bob * 0.8f), collisionSize,
+            -(spin + time * 0.6f), cr, cg, cb, blend);
 
-        // SIDE B (Opposite South sky: +Z): TWO HALF-DESTROYED COLLIDING CUBE PLANETS!
-        poseStack.pushPose();
-        poseStack.translate(-8.5f, 52.0f, 106.0f);
-        poseStack.rotateDegrees(Axis.ZP, 28.0f);
-        poseStack.rotateDegrees(Axis.YP, 36.0f);
-        drawTexturedCube(poseStack, collector, TEX_EARTH_PRIME, 16.0f, 235, 195, 205, 245);
-        poseStack.popPose();
-
-        poseStack.pushPose();
-        poseStack.translate(9.5f, 54.0f, 102.0f);
-        poseStack.rotateDegrees(Axis.ZP, -24.0f);
-        poseStack.rotateDegrees(Axis.YP, -30.0f);
-        drawTexturedCube(poseStack, collector, TEX_EARTH_B, 16.0f, 255, 175, 195, 245);
-        poseStack.popPose();
-
-        // Collision magma-violet blast ring & shattered floating cube debris chunks!
-        poseStack.pushPose();
-        poseStack.translate(0.5f, 53.0f, 104.0f);
-        poseStack.rotateDegrees(Axis.XP, 72.0f);
-        poseStack.rotateDegrees(Axis.ZP, time * 8.0f);
-        collector.submitCustomGeometry(poseStack, RenderTypes.lightning(), (pose, vc) -> {
-            Matrix4f m = pose.pose();
-            VfxBurstManager.drawShockwaveRing(m, vc, 22.0f, 3.6f, 24, 255, 85, 38, 225);
-            VfxBurstManager.drawShockwaveRing(m, vc, 28.5f, 2.2f, 24, 215, 38, 160, 170);
-        });
-        poseStack.popPose();
-
-        // 5 shattered cube debris chunks flying outward from the collision zone
-        float[][] debris = {
-            {-22f, 44f, 94f, 3.2f},
-            {23f, 66f, 92f, 2.8f},
-            {-14f, 74f, 96f, 2.2f},
-            {18f, 38f, 96f, 3.5f},
-            {2f, 76f, 90f, 2.4f}
-        };
-        for (int i = 0; i < debris.length; i++) {
-            float[] d = debris[i];
-            poseStack.pushPose();
-            poseStack.translate(d[0], d[1] + (float) Math.sin(time * 2.0f + i) * 1.4f, d[2]);
-            poseStack.rotateDegrees(Axis.YP, time * 9.0f + i * 50.0f);
-            poseStack.rotateDegrees(Axis.XP, time * 6.0f + i * 33.0f);
-            drawTexturedCube(poseStack, collector, (i % 2 == 0) ? TEX_EARTH_PRIME : TEX_EARTH_B, d[3], 255, 190, 180, 235);
-            poseStack.popPose();
+        // ---- EAST SKY: Earth-B counterpart (cool cyan-violet tint), prominent in Act II rift moods ----
+        if (mood == 2 || mood == 3) {
+            float ebSize = mood == 2 ? 17.0f : 13.0f;
+            float tr = mood == 2 ? 0.68f : 1.0f;
+            float tg = mood == 2 ? 0.88f : 0.40f;
+            float tb = mood == 2 ? 1.0f : 0.44f;
+            drawOrb(pass, pipeline, quad, textureManager, TEX_EARTH_PRIME,
+                /*azimuth*/ 82.0f + drift * 1.4f, /*elevation*/ 36.0f - bob, ebSize, -spin * 1.6f,
+                tr, tg, tb, blend * 0.95f);
         }
     }
 
-    private static void drawTexturedCube(PoseStack poseStack, SubmitNodeCollector collector, Identifier tex, float half, int r, int g, int b, int a) {
-        collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucentEmissive(tex), (pose, vc) -> {
-            Matrix4f m = pose.pose();
-            // 6 faces of the Minecraft Cube Planet!
-            face(vc, m, -half, -half,  half,  half, -half,  half,  half,  half,  half, -half,  half,  half, 0, 0, 1, r, g, b, a);
-            face(vc, m,  half, -half, -half, -half, -half, -half, -half,  half, -half,  half,  half, -half, 0, 0, -1, r, g, b, a);
-            face(vc, m, -half, -half, -half, -half, -half,  half, -half,  half,  half, -half,  half, -half, -1, 0, 0, r, g, b, a);
-            face(vc, m,  half, -half,  half,  half, -half, -half,  half,  half, -half,  half,  half,  half, 1, 0, 0, r, g, b, a);
-            face(vc, m, -half,  half,  half,  half,  half,  half,  half,  half, -half, -half,  half, -half, 0, 1, 0, r, g, b, a);
-            face(vc, m, -half, -half, -half,  half, -half, -half,  half, -half,  half, -half, -half,  half, 0, -1, 0, r, g, b, a);
-        });
+    private static void drawOrb(RenderPass pass, CompiledRenderPipeline pipeline, GpuBuffer quad,
+                                TextureManager textureManager, Identifier texture,
+                                float azimuthDeg, float elevationDeg, float size, float spinDeg,
+                                float r, float g, float b, float a) {
+        if (a <= 0.01f) {
+            return;
+        }
+        TextureHandle handle = textureManager.getTexture(texture);
+        if (handle == null) {
+            return;
+        }
+        GpuTextureView view = handle.textureView();
+        GpuSampler sampler = handle.sampler();
+        if (view == null || sampler == null) {
+            return;
+        }
+
+        Matrix4f modelView = RenderSystem.getModelViewMatrixCopy();
+        modelView.rotateY((float) Math.toRadians(azimuthDeg));
+        // Positive rotateX moves the body toward +Z (south); negative toward -Z (north).
+        modelView.rotateX((float) Math.toRadians(elevationDeg));
+        modelView.translate(0.0f, SKY_DISTANCE, 0.0f);
+        modelView.rotateY((float) Math.toRadians(spinDeg));
+        modelView.scale(size, 1.0f, size);
+
+        GpuBufferSlice transform = RenderSystem.getDynamicUniforms().writeTransform(modelView, new Vector4f(r, g, b, a));
+
+        pass.pushDebugGroup(() -> "incursion_sky_planet");
+        pass.setPipeline(pipeline);
+        RenderSystem.bindDefaultUniforms(pass);
+        pass.setUniform("DynamicTransforms", transform);
+        pass.setUniform("Sampler0", view, sampler);
+        pass.setVertexBuffer(0, quad.slice());
+        RenderSystem.AutoStorageIndexBuffer index = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS);
+        GpuBuffer indexBuffer = index.getBuffer(6);
+        pass.setIndexBuffer(indexBuffer, index.type());
+        pass.drawIndexed(6, 1, 0, 0, 0);
+        pass.popDebugGroup();
     }
 
-    private static void face(VertexConsumer vc, Matrix4f m,
-                             float x0, float y0, float z0,
-                             float x1, float y1, float z1,
-                             float x2, float y2, float z2,
-                             float x3, float y3, float z3,
-                             float nx, float ny, float nz,
-                             int r, int g, int b, int a) {
-        vc.addVertex(m, x0, y0, z0).setColor(r, g, b, a).setUv(0f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(FULL_BRIGHT).setNormal(nx, ny, nz);
-        vc.addVertex(m, x1, y1, z1).setColor(r, g, b, a).setUv(1f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(FULL_BRIGHT).setNormal(nx, ny, nz);
-        vc.addVertex(m, x2, y2, z2).setColor(r, g, b, a).setUv(1f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(FULL_BRIGHT).setNormal(nx, ny, nz);
-        vc.addVertex(m, x3, y3, z3).setColor(r, g, b, a).setUv(0f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(FULL_BRIGHT).setNormal(nx, ny, nz);
+    private static GpuBuffer ensureQuad() {
+        GpuBuffer existing = quadBuffer;
+        if (existing != null && !existing.isClosed()) {
+            return existing;
+        }
+        try {
+            VertexFormat format = DefaultVertexFormat.POSITION_TEX;
+            try (ByteBufferBuilder byteBuffer = ByteBufferBuilder.exactlySized(4 * format.getVertexSize())) {
+                BufferBuilder builder = new BufferBuilder(byteBuffer, PrimitiveTopology.QUADS, format);
+                builder.addVertex(-1.0f, 0.0f, -1.0f).setUv(0.0f, 1.0f);
+                builder.addVertex(1.0f, 0.0f, -1.0f).setUv(1.0f, 1.0f);
+                builder.addVertex(1.0f, 0.0f, 1.0f).setUv(1.0f, 0.0f);
+                builder.addVertex(-1.0f, 0.0f, 1.0f).setUv(0.0f, 0.0f);
+                try (MeshData mesh = builder.buildOrThrow()) {
+                    existing = RenderSystem.getDevice().createBuffer(
+                        () -> "incursion sky planet quad",
+                        GpuBuffer.USAGE_VERTEX,
+                        mesh.vertexBuffer()
+                    );
+                }
+            }
+            quadBuffer = existing;
+            return existing;
+        } catch (Throwable t) {
+            com.incursion.IncursionMod.LOGGER.warn("Failed to create Incursion sky planet quad", t);
+            return null;
+        }
+    }
+
+    public static void close() {
+        GpuBuffer existing = quadBuffer;
+        quadBuffer = null;
+        if (existing != null) {
+            try {
+                existing.close();
+            } catch (Throwable ignored) {
+            }
+        }
     }
 }

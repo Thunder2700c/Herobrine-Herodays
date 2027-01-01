@@ -41,6 +41,7 @@ public final class IncursionTickHandler {
     }
 
     public static void tick(MinecraftServer server) {
+        ConvergenceDimensionManager.ensureActiveLevelLoaded(server);
         FinalBreathHandler.tick(server);
         RecruitmentDirector.tick(server);
         ClashDirector.tick(server);
@@ -66,11 +67,13 @@ public final class IncursionTickHandler {
     private static void checkStandbySafety(MinecraftServer server, IncursionWorldState ws) {
         if (ws.getPhase() == IncursionPhase.CLASH || ws.getPhase() == IncursionPhase.MEGAWAR) {
             ServerLevel conv = ConvergenceDimensionManager.getIfOpen(server);
-            boolean anyAliveInArena = conv != null && conv.players().stream().anyMatch(p -> p.isAlive());
-            if (!anyAliveInArena && conv != null && !ws.isPausedStandby()) {
-                ws.setPausedStandby(true);
-            } else if (anyAliveInArena && ws.isPausedStandby()) {
-                ws.setPausedStandby(false);
+            if (conv != null) {
+                boolean anyAliveInArena = conv.players().stream().anyMatch(p -> p.isAlive() && !p.isCreative() && !p.isSpectator());
+                if (!anyAliveInArena && !ws.isPausedStandby()) {
+                    ws.setPausedStandby(true);
+                } else if (anyAliveInArena && ws.isPausedStandby()) {
+                    ws.setPausedStandby(false);
+                }
             }
         }
     }
@@ -80,6 +83,8 @@ public final class IncursionTickHandler {
         if (phase == IncursionPhase.DORMANT || phase == IncursionPhase.VICTORY) {
             PRIMARY_BAR.setVisible(false);
             SECONDARY_BAR.setVisible(false);
+            PRIMARY_BAR.removeAllPlayers();
+            SECONDARY_BAR.removeAllPlayers();
             return;
         }
         PRIMARY_BAR.setVisible(true);
@@ -139,6 +144,11 @@ public final class IncursionTickHandler {
 
     private static void syncBarPlayers(ServerBossEvent bar, MinecraftServer server) {
         List<ServerPlayer> all = server.getPlayerList().getPlayers();
+        for (ServerPlayer sp : List.copyOf(bar.getPlayers())) {
+            if (!all.contains(sp)) {
+                bar.removePlayer(sp);
+            }
+        }
         for (ServerPlayer sp : all) {
             if (!bar.getPlayers().contains(sp)) {
                 bar.addPlayer(sp);

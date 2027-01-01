@@ -360,7 +360,10 @@ public final class HeroAbilityEntities {
                 Entity owner = ownerId != null ? sl.getEntity(ownerId) : null;
                 AABB area = new AABB(getX() - 4.2, getY() - 1.0, getZ() - 4.2, getX() + 4.2, getY() + 3.0, getZ() + 4.2);
                 for (LivingEntity e : sl.getEntitiesOfClass(LivingEntity.class, area)) {
-                    if (owner instanceof AbstractHeroEntity h && h.isHostileTo(e)) {
+                    boolean hostile = owner instanceof AbstractHeroEntity h
+                        ? h.isHostileTo(e)
+                        : e instanceof AbstractHerobrineEntity;
+                    if (hostile) {
                         e.addEffect(new MobEffectInstance(MobEffects.SLOWNESS, 40, 2));
                         e.hurtServer(sl, damageSources().magic(), 3.0f);
                     } else if (e instanceof Player || (e instanceof AbstractHeroEntity h && h.getFaction().isAlliedWithPlayer())) {
@@ -377,11 +380,21 @@ public final class HeroAbilityEntities {
         @Override
         protected void addAdditionalSaveData(ValueOutput output) {
             output.putInt("RuneLife", lifetime);
+            if (ownerId != null) {
+                output.putString("RuneOwner", ownerId.toString());
+            }
         }
 
         @Override
         protected void readAdditionalSaveData(ValueInput input) {
             this.lifetime = input.getIntOr("RuneLife", 100);
+            String ownerStr = input.getStringOr("RuneOwner", "");
+            if (!ownerStr.isEmpty()) {
+                try {
+                    this.ownerId = UUID.fromString(ownerStr);
+                } catch (IllegalArgumentException ignored) {
+                }
+            }
         }
     }
 
@@ -467,7 +480,10 @@ public final class HeroAbilityEntities {
                     Entity owner = ownerId != null ? sl.getEntity(ownerId) : null;
                     AABB area = new AABB(getX() - 4.0, getY() - 1.0, getZ() - 4.0, getX() + 4.0, getY() + 6.0, getZ() + 4.0);
                     for (LivingEntity e : sl.getEntitiesOfClass(LivingEntity.class, area)) {
-                        if (owner instanceof AbstractHeroEntity h ? h.isHostileTo(e) : !(e instanceof AbstractHerobrineEntity)) {
+                        boolean hostile = owner instanceof AbstractHeroEntity h
+                            ? h.isHostileTo(e)
+                            : e instanceof AbstractHerobrineEntity;
+                        if (hostile) {
                             e.hurtServer(sl, damageSources().magic(), 11.0f);
                         }
                     }
@@ -481,12 +497,24 @@ public final class HeroAbilityEntities {
         protected void addAdditionalSaveData(ValueOutput output) {
             output.putInt("BeamWindup", windupTicks);
             output.putBoolean("BeamStruck", struck);
+            if (ownerId != null) {
+                output.putString("BeamOwner", ownerId.toString());
+            }
         }
 
         @Override
         protected void readAdditionalSaveData(ValueInput input) {
             this.windupTicks = input.getIntOr("BeamWindup", 0);
             this.struck = input.getBooleanOr("BeamStruck", true);
+            String ownerStr = input.getStringOr("BeamOwner", "");
+            if (!ownerStr.isEmpty()) {
+                try {
+                    this.ownerId = UUID.fromString(ownerStr);
+                } catch (IllegalArgumentException ignored) {
+                }
+            }
+            this.entityData.set(DATA_WINDUP, Math.max(0, windupTicks));
+            this.entityData.set(DATA_STRUCK, struck);
         }
     }
 }

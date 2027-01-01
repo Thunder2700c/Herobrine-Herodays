@@ -14,8 +14,10 @@ import com.incursion.network.IncursionPackets;
 import com.incursion.registry.ModRegistry;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
@@ -63,18 +65,33 @@ public class IncursionClientMod implements ClientModInitializer {
         registerCustomRenderer(ModRegistry.RUNE_RING, VfxRenderers.RuneRingRenderer::new);
         registerCustomRenderer(ModRegistry.ORBITAL_BEAM, VfxRenderers.OrbitalBeamRenderer::new);
 
+        // Sky planets are rendered inside SkyRendererMixin (real sky pass) so they are never
+        // hidden by fog, render distance or clouds. World VFX bursts stay in the world pass.
         LevelRenderEvents.COLLECT_SUBMITS.register(ctx -> {
-            CubePlanetSkyRenderer.submitSkyPlanets(ctx.poseStack(), ctx.submitNodeCollector());
             VfxBurstManager.submitWorldBursts(ctx.poseStack(), ctx.submitNodeCollector(), ctx.levelState().cameraRenderState.pos);
         });
+        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> CubePlanetSkyRenderer.close());
+        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> IncursionClientState.reset());
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> IncursionClientState.reset());
 
         // Souls-like Dodge-Roll / Rift-Dash keybind [V]
         KeyMapping dodgeKey = KeyMappingHelper.registerKeyMapping(
             new KeyMapping("key.incursion.dodge", InputConstants.KEY_V, KeyMapping.Category.MOVEMENT)
         );
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            if (IncursionClientState.isCameraOverridden()) {
+            // Always tick on the real 20 TPS client tick loop (v1.3.0 ticked from the HUD update path
+            // during normal play, which runs per rendered frame and made VFX/shake/captions run at
+            // framerate speed). The HUD update no longer ticks client state.
+            if (client.player != null) {
                 IncursionClientState.tickClient();
+                // Keep the cutscene overlay visible when it was displaced (e.g. respawn after death) and close stale overlays.
+                if (IncursionClientState.isCutsceneActive()) {
+                    if (client.gui.screen() == null) {
+                        client.gui.setScreen(new CutsceneScreen());
+                    }
+                } else if (client.gui.screen() instanceof CutsceneScreen) {
+                    client.gui.setScreen(null);
+                }
             }
             while (dodgeKey.consumeClick()) {
                 if (client.player != null && client.gui.screen() == null && !IncursionClientState.isCameraOverridden()) {
@@ -99,13 +116,21 @@ public class IncursionClientMod implements ClientModInitializer {
             ctx.client().execute(() -> IncursionClientState.showBossBanner(payload))
         );
         ClientPlayNetworking.registerGlobalReceiver(IncursionPackets.OpenSanctuaryPayload.TYPE, (payload, ctx) ->
-            ctx.client().execute(() -> ctx.client().gui.setScreen(new SanctuaryScreen(payload)))
+            ctx.client().execute(() -> {
+                if (!IncursionClientState.isCutsceneActive()) {
+                    ctx.client().gui.setScreen(new SanctuaryScreen(payload));
+                }
+            })
         );
         ClientPlayNetworking.registerGlobalReceiver(IncursionPackets.HudStatePayload.TYPE, (payload, ctx) ->
             ctx.client().execute(() -> IncursionClientState.updateHud(payload))
         );
         ClientPlayNetworking.registerGlobalReceiver(IncursionPackets.OpenSquadScreenPayload.TYPE, (payload, ctx) ->
-            ctx.client().execute(() -> ctx.client().gui.setScreen(new SquadCommandScreen(payload.heroes())))
+            ctx.client().execute(() -> {
+                if (!IncursionClientState.isCutsceneActive()) {
+                    ctx.client().gui.setScreen(new SquadCommandScreen(payload.heroes()));
+                }
+            })
         );
         ClientPlayNetworking.registerGlobalReceiver(IncursionPackets.CutsceneFramePayload.TYPE, (payload, ctx) ->
             ctx.client().execute(() -> {

@@ -32,6 +32,11 @@ public final class ClashDirector {
     private static int tickCounter = 0;
     private static boolean midCaptionSent = false;
 
+    public static void reset() {
+        tickCounter = 0;
+        midCaptionSent = false;
+    }
+
     private ClashDirector() {
     }
 
@@ -43,12 +48,17 @@ public final class ClashDirector {
         ws.setPhase(IncursionPhase.CLASH);
         ws.setStabilizerProgress(0);
         ws.setEarthBStaggeredMask(0);
+        ws.setVariantsDefeatedMask(0);
+        ws.setMegawarStage(1);
+        ws.setTeamUpCharge(0);
         ws.setPausedStandby(false);
         ws.setSkyMood(2);
-        tickCounter = 0;
-        midCaptionSent = false;
+        reset();
 
         for (AbstractHeroEntity old : conv.getEntitiesOfClass(AbstractHeroEntity.class, new AABB(-80, 0, -80, 80, 200, 80))) {
+            old.discard();
+        }
+        for (com.incursion.entity.herobrine.AbstractHerobrineEntity old : conv.getEntitiesOfClass(com.incursion.entity.herobrine.AbstractHerobrineEntity.class, new AABB(-96, 0, -96, 96, 220, 96))) {
             old.discard();
         }
 
@@ -96,6 +106,10 @@ public final class ClashDirector {
             return;
         }
         ServerLevel conv = ConvergenceDimensionManager.getIfOpen(server);
+        if (conv == null) {
+            ConvergenceDimensionManager.ensureActiveLevelLoaded(server);
+            conv = ConvergenceDimensionManager.getIfOpen(server);
+        }
         if (conv == null || conv.players().isEmpty()) {
             return;
         }

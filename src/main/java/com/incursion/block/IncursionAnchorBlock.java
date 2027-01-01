@@ -68,6 +68,11 @@ public class IncursionAnchorBlock extends Block {
             sp.sendSystemMessage(Component.literal("§dRe-entering the Convergence Rift!"));
             return InteractionResult.SUCCESS;
         }
+        if (ws.getPhase() == IncursionPhase.RECRUITING && ws.allPrimeRecruited()
+            && (held.is(ModRegistry.REALITY_STABILIZER) || sp.getInventory().contains(new ItemStack(ModRegistry.REALITY_STABILIZER)) || sp.isCreative())) {
+            com.incursion.rpg.RpgManager.tryStartClash(sp);
+            return InteractionResult.SUCCESS;
+        }
         if (sp.isShiftKeyDown() || ws.getPhase() != IncursionPhase.VICTORY) {
             com.incursion.rpg.RpgManager.openSanctuaryFor(sp);
             return InteractionResult.SUCCESS;

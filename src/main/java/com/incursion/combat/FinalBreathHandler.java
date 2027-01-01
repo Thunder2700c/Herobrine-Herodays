@@ -65,6 +65,49 @@ public final class FinalBreathHandler {
         pending = null;
     }
 
+    /** Restart-safe recovery: rebuild or complete an interrupted Final Breath sequence on world load. */
+    public static void resumeOnServerStarted(MinecraftServer server) {
+        pending = null;
+        IncursionWorldState ws = IncursionWorldState.get(server.overworld());
+        if (ws.getPhase() == IncursionPhase.INCURSION_ACTIVE) {
+            HerobrineEntities.HerobrinePrimeEntity found = null;
+            for (ServerLevel sl : server.getAllLevels()) {
+                for (HerobrineEntities.HerobrinePrimeEntity p : sl.getEntitiesOfClass(HerobrineEntities.HerobrinePrimeEntity.class, new net.minecraft.world.phys.AABB(-30000000, -128, -30000000, 30000000, 512, 30000000))) {
+                    if (p.isAlive() && !p.isOvercharged()) {
+                        found = p;
+                        break;
+                    }
+                }
+                if (found != null) break;
+            }
+            if (found != null && found.level() instanceof ServerLevel sl) {
+                int duration = Math.max(20, IncursionConfig.get().final_breath_levitate_ticks);
+                found.setPermanentlyInvulnerable(true);
+                found.setNoGravity(true);
+                found.startFinalBreath(duration);
+                pending = new ActiveSequence(found.getUUID(), found.blockPosition(), duration);
+                CutsceneDirector.startFinalBreathCutscene(server, found);
+            } else {
+                BlockPos origin = ws.getPrologueCenter().equals(BlockPos.ZERO)
+                    ? server.overworld().getRespawnData().pos()
+                    : ws.getPrologueCenter();
+                completeIncursionTransition(server, server.overworld(), origin);
+            }
+        } else {
+            // Phase is not INCURSION_ACTIVE: clear any stale invulnerability left from an interrupted sequence.
+            for (ServerLevel sl : server.getAllLevels()) {
+                for (HerobrineEntities.HerobrinePrimeEntity p : sl.getEntitiesOfClass(HerobrineEntities.HerobrinePrimeEntity.class, new net.minecraft.world.phys.AABB(-30000000, -128, -30000000, 30000000, 512, 30000000))) {
+                    if (p.isPermanentlyInvulnerable() && !p.isOvercharged()) {
+                        p.setPermanentlyInvulnerable(false);
+                        p.setNoGravity(false);
+                        p.setLevitating(false);
+                        p.setOvercharged(false);
+                    }
+                }
+            }
+        }
+    }
+
     private static boolean isEligibleCatalyst(LivingEntity entity, ServerLevel level) {
         String id = BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString();
         if (!IncursionConfig.get().isTargetHerobrineId(id)) {
@@ -110,6 +153,23 @@ public final class FinalBreathHandler {
 
     public static void triggerFinalBreath(ServerLevel sl, LivingEntity herobrine) {
         MinecraftServer server = sl.getServer();
+        if (pending != null) {
+            if (pending.entityId.equals(herobrine.getUUID())) {
+                return;
+            }
+            LivingEntity previous = findAcrossLevels(server, pending.entityId);
+            if (previous != null) {
+                previous.setPermanentlyInvulnerable(false);
+                previous.setNoGravity(false);
+                if (previous instanceof com.incursion.entity.herobrine.AbstractHerobrineEntity ahe) {
+                    ahe.setLevitating(false);
+                }
+                if (previous instanceof HerobrineEntities.HerobrinePrimeEntity pp) {
+                    pp.setOvercharged(false);
+                }
+            }
+            pending = null;
+        }
         IncursionWorldState ws = IncursionWorldState.get(server.overworld());
         float hp = Math.max(1.0f, IncursionConfig.get().final_breath_hp_threshold);
         int duration = IncursionConfig.get().final_breath_levitate_ticks;
@@ -188,7 +248,9 @@ public final class FinalBreathHandler {
     }
 
     public static void completeIncursionTransition(MinecraftServer server, ServerLevel overworld, BlockPos origin) {
-        CutsceneDirector.endCurrentCutscene(server);
+        CutsceneDirector.abortCurrentCutscene(server);
+        RecruitmentDirector.reset();
+        com.incursion.story.WorldEventDirector.clear();
         IncursionWorldState ws = IncursionWorldState.get(overworld);
         // Place towering Incursion Rift Anchor monument ~240 blocks from origin
         int ax = origin.getX() + 240;

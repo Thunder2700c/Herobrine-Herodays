@@ -1,7 +1,12 @@
 package com.incursion.rpg;
 
+import com.incursion.combat.ClashDirector;
+import com.incursion.dimension.ConvergenceDimensionManager;
 import com.incursion.entity.base.AbstractHeroEntity;
+import com.incursion.entity.herobrine.AbstractHerobrineEntity;
 import com.incursion.network.IncursionPackets;
+import com.incursion.registry.ModRegistry;
+import com.incursion.state.IncursionPhase;
 import com.incursion.state.IncursionWorldState;
 import java.util.Map;
 import java.util.UUID;
@@ -19,6 +24,8 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 /**
@@ -122,8 +129,56 @@ public final class RpgManager {
         }
     }
 
+    public static boolean isNearAnchor(ServerPlayer sp) {
+        IncursionWorldState ws = IncursionWorldState.get(sp.level().getServer().overworld());
+        if (sp.level().dimension().equals(ConvergenceDimensionManager.CONVERGENCE_KEY)) {
+            return sp.position().distanceToSqr(ConvergenceDimensionManager.ARENA_CENTER_VEC) <= 14.0 * 14.0;
+        }
+        if (sp.level().dimension().equals(net.minecraft.world.level.Level.OVERWORLD) && ws.isAnchorPlaced()) {
+            return sp.blockPosition().distSqr(ws.getAnchorPos()) <= 14.0 * 14.0;
+        }
+        return false;
+    }
+
+    public static void tryStartClash(ServerPlayer sp) {
+        MinecraftServer server = sp.level().getServer();
+        IncursionWorldState ws = IncursionWorldState.get(server.overworld());
+        if (ws.getPhase() != IncursionPhase.RECRUITING || !ws.allPrimeRecruited()) {
+            sp.sendSystemMessage(Component.literal("§cRecruit all 4 Earth-Prime heroes before entering the Convergence Rift."));
+            return;
+        }
+        if (!isNearAnchor(sp)) {
+            sp.sendSystemMessage(Component.literal("§cYou must be at the Incursion Rift Anchor to stabilize the rift."));
+            return;
+        }
+        if (!sp.isCreative()) {
+            boolean consumed = false;
+            for (int i = 0; i < sp.getInventory().getContainerSize(); i++) {
+                ItemStack st = sp.getInventory().getItem(i);
+                if (st.is(ModRegistry.REALITY_STABILIZER)) {
+                    st.shrink(1);
+                    consumed = true;
+                    break;
+                }
+            }
+            if (!consumed) {
+                sp.sendSystemMessage(Component.literal("§cYou need the §dReality Stabilizer Core §cto open the Convergence Rift."));
+                return;
+            }
+        }
+        ClashDirector.beginClash(server, sp);
+    }
+
     public static void restAtAnchor(ServerPlayer sp) {
         IncursionWorldState ws = IncursionWorldState.get(sp.level().getServer().overworld());
+        if ((ws.getPhase() == IncursionPhase.CLASH || ws.getPhase() == IncursionPhase.MEGAWAR)
+            && sp.level().dimension().equals(ConvergenceDimensionManager.CONVERGENCE_KEY)) {
+            boolean enemiesNear = !sp.level().getEntitiesOfClass(AbstractHerobrineEntity.class, sp.getBoundingBox().inflate(32.0), AbstractHerobrineEntity::isAlive).isEmpty();
+            if (enemiesNear) {
+                sp.sendSystemMessage(Component.literal("§cCannot rest at the Anchor while enemies are nearby!"));
+                return;
+            }
+        }
         applyPlayerAttributes(sp, ws);
         sp.setHealth(sp.getMaxHealth());
         sp.getFoodData().setFoodLevel(20);

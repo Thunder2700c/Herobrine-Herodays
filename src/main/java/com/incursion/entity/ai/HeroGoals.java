@@ -118,7 +118,7 @@ public final class HeroGoals {
                 meleeCooldown--;
             } else if (distSq <= 9.0 && hero.level() instanceof ServerLevel sl) {
                 double dmg = hero.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE);
-                target.hurtServer(sl, hero.damageSources().mobAttack(hero), (float) dmg);
+                hero.dealHeroDamage(sl, target, (float) dmg);
                 meleeCooldown = 16;
             }
         }

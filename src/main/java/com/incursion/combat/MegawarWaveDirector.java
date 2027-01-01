@@ -49,6 +49,13 @@ public final class MegawarWaveDirector {
     private static boolean stage2DualSpawned = false;
     private static boolean stage3BossSpawned = false;
 
+    public static void reset() {
+        spawnCooldown = 20;
+        hazardCooldown = 140;
+        stage2DualSpawned = false;
+        stage3BossSpawned = false;
+    }
+
     private MegawarWaveDirector() {
     }
 
@@ -86,6 +93,9 @@ public final class MegawarWaveDirector {
                 RpgManager.awardEssence(sl, 120, "Mirror of Doom");
                 broadcast(sl.getServer(), "§dPhantom-Brine has fallen!");
             } else if (entity instanceof HerobrineEntities.HerobrinePrimeEntity prime && prime.isOvercharged()) {
+                if (ws.getPhase() != IncursionPhase.MEGAWAR || ws.getMegawarStage() != 3) {
+                    return;
+                }
                 RpgManager.awardEssence(sl, 350, "God Emperor Fallen");
                 completeVictory(sl.getServer(), sl, ws);
             }
@@ -100,13 +110,18 @@ public final class MegawarWaveDirector {
         ws.setArmyTotal(total);
         ws.setArmyRemaining(total);
         ws.setTeamUpCharge(0);
+        ws.setVariantsDefeatedMask(0);
+        ws.setEarthBStaggeredMask(0);
         ws.setSkyMood(3);
         ws.setPausedStandby(false);
+        reset();
         spawnCooldown = 10;
         hazardCooldown = 120;
-        stage2DualSpawned = false;
-        stage3BossSpawned = false;
 
+        // Clear any stale hostiles/bosses from a previous clash or interrupted run before staging Act IV fresh
+        for (AbstractHerobrineEntity old : conv.getEntitiesOfClass(AbstractHerobrineEntity.class, new AABB(-96, 0, -96, 96, 220, 96))) {
+            old.discard();
+        }
         // Ensure all 8 Coalition heroes exist
         ensureAllEightCoalitionHeroes(conv);
 
@@ -133,6 +148,10 @@ public final class MegawarWaveDirector {
             return;
         }
         ServerLevel conv = ConvergenceDimensionManager.getIfOpen(server);
+        if (conv == null) {
+            ConvergenceDimensionManager.ensureActiveLevelLoaded(server);
+            conv = ConvergenceDimensionManager.getIfOpen(server);
+        }
         if (conv == null || conv.players().isEmpty()) {
             return;
         }
@@ -152,9 +171,18 @@ public final class MegawarWaveDirector {
                 tickWaveSpawner(conv, ws);
             }
         } else if (stage == 2) {
-            if (ws.isVariantDefeated(0) && !stage2DualSpawned) {
+            if (!ws.isVariantDefeated(0)) {
+                boolean dreadAlive = !conv.getEntitiesOfClass(HerobrineEntities.DreadBrineEntity.class, new AABB(-96, 0, -96, 96, 220, 96)).isEmpty();
+                if (!dreadAlive) {
+                    spawnDreadBrineOpener(conv);
+                }
+            } else if (!stage2DualSpawned) {
+                List<HerobrineEntities.ChronoBrineEntity> chronos = conv.getEntitiesOfClass(HerobrineEntities.ChronoBrineEntity.class, new AABB(-96, 0, -96, 96, 220, 96));
+                List<HerobrineEntities.PhantomBrineEntity> phantoms = conv.getEntitiesOfClass(HerobrineEntities.PhantomBrineEntity.class, new AABB(-96, 0, -96, 96, 220, 96), p -> !p.isClone());
                 stage2DualSpawned = true;
-                spawnDualVariants(conv);
+                if (chronos.isEmpty() || phantoms.isEmpty()) {
+                    spawnDualVariants(conv, chronos.isEmpty(), phantoms.isEmpty());
+                }
                 RpgManager.sendBossBanner(server, "CHRONO & PHANTOM", "TWIN BARONS OF BATTLEWORLD", 0xC85CFF, 85);
                 for (ServerPlayer sp : server.getPlayerList().getPlayers()) {
                     ServerPlayNetworking.send(sp, new IncursionPackets.ComicCaptionPayload(
@@ -166,17 +194,33 @@ public final class MegawarWaveDirector {
                     ));
                 }
                 broadcast(server, "§d§lChrono-Brine & Phantom-Brine enter the arena!");
+            } else {
+                // Repair any missing variant (e.g. after a reload) so Stage 2 can never stall
+                if (!ws.isVariantDefeated(1) && conv.getEntitiesOfClass(HerobrineEntities.ChronoBrineEntity.class, new AABB(-96, 0, -96, 96, 220, 96)).isEmpty()) {
+                    spawnDualVariants(conv, true, false);
+                }
+                if (!ws.isVariantDefeated(2) && conv.getEntitiesOfClass(HerobrineEntities.PhantomBrineEntity.class, new AABB(-96, 0, -96, 96, 220, 96), p -> !p.isClone()).isEmpty()) {
+                    spawnDualVariants(conv, false, true);
+                }
             }
             if (ws.allVariantsDefeated()) {
                 ws.setMegawarStage(3);
                 spawnStage3OverchargedPrime(server, conv);
+            } else if (!ws.isVariantDefeated(0)) {
+                tickBaronHazards(conv, ws);
+                tickWaveSpawner(conv, ws, 10);
             } else {
                 tickBaronHazards(conv, ws);
                 tickWaveSpawner(conv, ws, 10);
             }
         } else if (stage == 3) {
             if (!stage3BossSpawned) {
-                spawnStage3OverchargedPrime(server, conv);
+                boolean bossAlive = !conv.getEntitiesOfClass(HerobrineEntities.HerobrinePrimeEntity.class, new AABB(-96, 0, -96, 96, 220, 96), p -> p.isOvercharged() && p.isAlive()).isEmpty();
+                if (bossAlive) {
+                    stage3BossSpawned = true;
+                } else {
+                    spawnStage3OverchargedPrime(server, conv);
+                }
             }
         }
     }
@@ -266,14 +310,17 @@ public final class MegawarWaveDirector {
         }
     }
 
-    private static void spawnDualVariants(ServerLevel conv) {
-        var chrono = new HerobrineEntities.ChronoBrineEntity(ModRegistry.VARIANT_CHRONO_BRINE, conv);
-        chrono.snapTo(-18.0, ArenaStructurePlacer.ARENA_Y + 2.0, 0.5, -90, 0);
-        conv.addFreshEntity(chrono);
-
-        var phantom = new HerobrineEntities.PhantomBrineEntity(ModRegistry.VARIANT_PHANTOM_BRINE, conv);
-        phantom.snapTo(18.0, ArenaStructurePlacer.ARENA_Y + 2.0, 0.5, 90, 0);
-        conv.addFreshEntity(phantom);
+    private static void spawnDualVariants(ServerLevel conv, boolean spawnChrono, boolean spawnPhantom) {
+        if (spawnChrono) {
+            var chrono = new HerobrineEntities.ChronoBrineEntity(ModRegistry.VARIANT_CHRONO_BRINE, conv);
+            chrono.snapTo(-18.0, ArenaStructurePlacer.ARENA_Y + 1.0, 0.5, -90, 0);
+            conv.addFreshEntity(chrono);
+        }
+        if (spawnPhantom) {
+            var phantom = new HerobrineEntities.PhantomBrineEntity(ModRegistry.VARIANT_PHANTOM_BRINE, conv);
+            phantom.snapTo(18.0, ArenaStructurePlacer.ARENA_Y + 1.0, 0.5, 90, 0);
+            conv.addFreshEntity(phantom);
+        }
     }
 
     private static void spawnStage3OverchargedPrime(MinecraftServer server, ServerLevel conv) {
@@ -297,29 +344,48 @@ public final class MegawarWaveDirector {
         CutsceneDirector.startMegawarReveal(server, conv);
     }
 
-    public static void triggerCombinedUltimate(ServerLevel conv, ServerPlayer caller) {
-        IncursionWorldState ws = IncursionWorldState.get(conv.getServer().overworld());
-        ws.setTeamUpCharge(0);
-
+    public static boolean triggerCombinedUltimate(ServerLevel level, ServerPlayer caller) {
+        MinecraftServer server = level.getServer();
+        ServerLevel conv = ConvergenceDimensionManager.getIfOpen(server);
+        if (conv == null || !conv.dimension().equals(ConvergenceDimensionManager.CONVERGENCE_KEY)) {
+            conv = ConvergenceDimensionManager.getOrOpen(server);
+        }
+        IncursionWorldState ws = IncursionWorldState.get(server.overworld());
+        if (ws.getPhase() != IncursionPhase.MEGAWAR) {
+            return false;
+        }
+        if (ws.getTeamUpCharge() < 100) {
+            caller.sendSystemMessage(Component.literal("§eCoalition Team-Up Charge: §f" + ws.getTeamUpCharge() + "% §7(need 100%)"));
+            return false;
+        }
+        AABB arena = new AABB(-96, 0, -96, 96, 220, 96);
         List<AbstractHerobrineEntity> bosses = conv.getEntitiesOfClass(
             AbstractHerobrineEntity.class,
-            new AABB(-96, 0, -96, 96, 220, 96),
-            e -> e instanceof HerobrineEntities.HerobrinePrimeEntity
+            arena,
+            e -> e.isAlive() && (
+                e instanceof HerobrineEntities.HerobrinePrimeEntity
                 || e instanceof HerobrineEntities.DreadBrineEntity
                 || e instanceof HerobrineEntities.ChronoBrineEntity
-                || e instanceof HerobrineEntities.PhantomBrineEntity
+                || (e instanceof HerobrineEntities.PhantomBrineEntity pb && !pb.isClone())
+            )
         );
-        LivingEntity primary = bosses.isEmpty() ? null : bosses.get(0);
-        if (primary == null) {
-            List<AbstractHerobrineEntity> any = conv.getEntitiesOfClass(AbstractHerobrineEntity.class, new AABB(-96, 0, -96, 96, 220, 96));
-            if (!any.isEmpty()) {
-                primary = any.get(0);
-            }
+        if (bosses.isEmpty()) {
+            caller.sendSystemMessage(Component.literal("§7No Megawar boss is present in the arena to strike."));
+            return false;
         }
-        for (AbstractHeroEntity hero : conv.getEntitiesOfClass(AbstractHeroEntity.class, new AABB(-96, 0, -96, 96, 220, 96))) {
-            if (primary != null) {
-                hero.performCombinedUltimateBurst(conv, primary);
+        bosses.sort((a, b) -> {
+            boolean ap = a instanceof HerobrineEntities.HerobrinePrimeEntity p && p.isOvercharged();
+            boolean bp = b instanceof HerobrineEntities.HerobrinePrimeEntity p && p.isOvercharged();
+            return Boolean.compare(bp, ap);
+        });
+        LivingEntity primary = bosses.get(0);
+        ws.setTeamUpCharge(0);
+
+        for (AbstractHeroEntity hero : conv.getEntitiesOfClass(AbstractHeroEntity.class, arena)) {
+            if (!hero.getFaction().isAlliedWithPlayer() || !hero.isAlive()) {
+                continue;
             }
+            hero.performCombinedUltimateBurst(conv, primary);
             hero.heal(25.0f);
         }
         if (primary instanceof HerobrineEntities.HerobrinePrimeEntity prime) {
@@ -327,10 +393,11 @@ public final class MegawarWaveDirector {
         } else if (primary != null) {
             primary.hurtServer(conv, conv.damageSources().magic(), 55.0f);
         }
-        for (AbstractHerobrineEntity mob : conv.getEntitiesOfClass(AbstractHerobrineEntity.class, new AABB(-96, 0, -96, 96, 220, 96))) {
-            if (mob != primary) {
-                mob.hurtServer(conv, conv.damageSources().magic(), 20.0f);
+        for (AbstractHerobrineEntity mob : conv.getEntitiesOfClass(AbstractHerobrineEntity.class, arena)) {
+            if (mob == primary || mob instanceof HerobrineEntities.PhantomBrineEntity pb && pb.isClone()) {
+                continue;
             }
+            mob.hurtServer(conv, conv.damageSources().magic(), 20.0f);
         }
         for (ServerPlayer sp : conv.players()) {
             ServerPlayNetworking.send(sp, new IncursionPackets.VisualPulsePayload(0xFFD24D, 35));
@@ -350,6 +417,7 @@ public final class MegawarWaveDirector {
             sp.sendSystemMessage(Component.literal("§6§l[COALITION ULTIMATE] §r§eAll 8 heroes unleash a synchronized strike!"));
         }
         conv.playSound(null, caller.blockPosition(), SoundEvents.BEACON_ACTIVATE, SoundSource.PLAYERS, 2.0f, 0.8f);
+        return true;
     }
 
     private static void completeVictory(MinecraftServer server, ServerLevel conv, IncursionWorldState ws) {
@@ -403,20 +471,31 @@ public final class MegawarWaveDirector {
     }
 
     private static void ensureAllEightCoalitionHeroes(ServerLevel conv) {
+        AABB arena = new AABB(-96, 0, -96, 96, 220, 96);
         for (int i = 0; i < 4; i++) {
             final int primeIdx = i;
-            if (conv.getEntitiesOfClass(AbstractHeroEntity.class, new AABB(-96, 0, -96, 96, 220, 96), h -> h.getHeroIndex() == primeIdx).isEmpty()) {
+            var primes = conv.getEntitiesOfClass(AbstractHeroEntity.class, arena, h -> h.getHeroIndex() == primeIdx);
+            if (primes.isEmpty()) {
                 AbstractHeroEntity hero = ModRegistry.createPrimeHero(i, conv);
                 hero.setFaction(HeroFaction.COALITION_ALLY);
                 hero.snapTo(-10.0, ArenaStructurePlacer.ARENA_Y + 1.0, (i - 1.5) * 4.0, 0, 0);
                 conv.addFreshEntity(hero);
+            } else {
+                for (AbstractHeroEntity hero : primes) {
+                    hero.rallyToCoalition(conv);
+                }
             }
             final int bIdx = i + 4;
-            if (conv.getEntitiesOfClass(AbstractHeroEntity.class, new AABB(-96, 0, -96, 96, 220, 96), h -> h.getHeroIndex() == bIdx).isEmpty()) {
+            var rivals = conv.getEntitiesOfClass(AbstractHeroEntity.class, arena, h -> h.getHeroIndex() == bIdx);
+            if (rivals.isEmpty()) {
                 AbstractHeroEntity hero = ModRegistry.createEarthBHero(i, conv);
                 hero.setFaction(HeroFaction.COALITION_ALLY);
                 hero.snapTo(10.0, ArenaStructurePlacer.ARENA_Y + 1.0, (i - 1.5) * 4.0, 0, 0);
                 conv.addFreshEntity(hero);
+            } else {
+                for (AbstractHeroEntity hero : rivals) {
+                    hero.rallyToCoalition(conv);
+                }
             }
         }
     }

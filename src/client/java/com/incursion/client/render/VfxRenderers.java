@@ -3,25 +3,18 @@ package com.incursion.client.render;
 import com.incursion.entity.projectile.HeroAbilityEntities;
 import com.incursion.entity.projectile.RiftBoltEntity;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
-import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
-import net.minecraft.world.entity.Entity;
 import org.joml.Matrix4f;
 
 /**
- * Pure-Fabric 3D procedural glowing renderers replacing all 6 NoopRenderers:
- * - RiftBolt: crimson-violet energy diamond + halo
- * - RicochetShield: spinning cobalt-cyan kinetic shield disc with gold core
- * - HomingMissile: gold-orange plasma warhead dart + flaring exhaust cone
- * - ChaosOrb: pulsing magenta core wrapped in dual tilted orbital rings
- * - RuneRing: rotating Astral Warden golden hexagram mandala (R = 4.0)
- * - OrbitalBeam: synced shrinking cyan warning reticle -> blazing 64m orbital laser column!
+ * Pure-Fabric textured VFX entity renderers (v1.4.0):
+ * every projectile / ability VFX now renders with real glow, shockwave-ring, plasma-pillar and
+ * fracture sprites (assets/incursion/textures/vfx/*.png) instead of flat untextured diamonds.
  */
 public final class VfxRenderers {
     private VfxRenderers() {
@@ -33,6 +26,7 @@ public final class VfxRenderers {
         public float param = 0f;
     }
 
+    /** RiftBolt: crimson-violet energy orb with pulsing halo + orbiting shock ring. */
     public static class RiftBoltRenderer extends EntityRenderer<RiftBoltEntity, SimpleVfxState> {
         public RiftBoltRenderer(EntityRendererProvider.Context ctx) {
             super(ctx);
@@ -51,19 +45,24 @@ public final class VfxRenderers {
 
         @Override
         public void submit(SimpleVfxState state, PoseStack poseStack, SubmitNodeCollector collector, CameraRenderState camera) {
+            float pulse = 0.9f + 0.14f * (float) Math.sin(state.spinTicks * 0.9f);
             poseStack.pushPose();
-            poseStack.translate(0.0, 0.2, 0.0);
+            poseStack.translate(0.0, 0.25, 0.0);
+            collector.submitCustomGeometry(poseStack, VfxBurstManager.vfxType(VfxBurstManager.TEX_GLOW), (pose, vc) -> {
+                VfxBurstManager.drawGlowCross(pose, vc, 0.85f * pulse, 0f, 255, 45, 150, 215);
+                VfxBurstManager.drawGlowCross(pose, vc, 0.42f * pulse, 0f, 255, 215, 245, 245);
+            });
             poseStack.rotateDegrees(Axis.YP, state.spinTicks * 18.0f);
-            poseStack.rotateDegrees(Axis.XP, state.spinTicks * 11.0f);
-            collector.submitCustomGeometry(poseStack, RenderTypes.lightning(), (pose, vc) -> {
-                Matrix4f mat = pose.pose();
-                drawDiamond(mat, vc, 0.24f, 255, 220, 240, 235);
-                drawDiamond(mat, vc, 0.44f, 220, 32, 130, 125);
+            poseStack.rotateDegrees(Axis.XP, 28.0f + 12.0f * (float) Math.sin(state.spinTicks * 0.35f));
+            collector.submitCustomGeometry(poseStack, VfxBurstManager.vfxType(VfxBurstManager.TEX_SHOCKWAVE), (pose, vc) -> {
+                VfxBurstManager.drawRing(pose, vc, 0.58f * pulse, 1f, 255, 70, 180, 200);
+                VfxBurstManager.drawRing(pose, vc, 0.38f * pulse, 1f, 255, 235, 255, 220);
             });
             poseStack.popPose();
         }
     }
 
+    /** RicochetShield: spinning cobalt-cyan kinetic shield disc with bright golden core. */
     public static class RicochetShieldRenderer extends EntityRenderer<HeroAbilityEntities.RicochetShieldEntity, SimpleVfxState> {
         public RicochetShieldRenderer(EntityRendererProvider.Context ctx) {
             super(ctx);
@@ -83,18 +82,24 @@ public final class VfxRenderers {
         @Override
         public void submit(SimpleVfxState state, PoseStack poseStack, SubmitNodeCollector collector, CameraRenderState camera) {
             poseStack.pushPose();
-            poseStack.translate(0.0, 0.15, 0.0);
-            poseStack.rotateDegrees(Axis.YP, state.spinTicks * 28.0f);
-            collector.submitCustomGeometry(poseStack, RenderTypes.lightning(), (pose, vc) -> {
-                Matrix4f mat = pose.pose();
-                VfxBurstManager.drawShockwaveRing(mat, vc, 0.62f, 0.16f, 16, 48, 155, 255, 230);
-                VfxBurstManager.drawShockwaveRing(mat, vc, 0.42f, 0.14f, 14, 240, 250, 255, 210);
-                drawDiamond(mat, vc, 0.18f, 255, 220, 90, 240);
+            poseStack.translate(0.0, 0.18, 0.0);
+            collector.submitCustomGeometry(poseStack, VfxBurstManager.vfxType(VfxBurstManager.TEX_SHOCKWAVE), (pose, vc) -> {
+                VfxBurstManager.drawRing(pose, vc, 0.74f, 1f, 48, 160, 255, 225);
+                VfxBurstManager.drawRing(pose, vc, 0.48f, 1f, 240, 250, 255, 200);
             });
+            collector.submitCustomGeometry(poseStack, VfxBurstManager.vfxType(VfxBurstManager.TEX_GLOW), (pose, vc) ->
+                VfxBurstManager.drawGlowCross(pose, vc, 0.42f, 0f, 255, 215, 90, 220)
+            );
+            poseStack.rotateDegrees(Axis.YP, state.spinTicks * 28.0f);
+            poseStack.rotateDegrees(Axis.ZP, state.spinTicks * 42.0f);
+            collector.submitCustomGeometry(poseStack, VfxBurstManager.vfxType(VfxBurstManager.TEX_CRACK), (pose, vc) ->
+                VfxBurstManager.drawCrack(pose, vc, 0.62f, 150, 220, 255, 150)
+            );
             poseStack.popPose();
         }
     }
 
+    /** HomingMissile: gold-orange plasma warhead with flaring exhaust glow. */
     public static class HomingMissileRenderer extends EntityRenderer<HeroAbilityEntities.HomingMissileEntity, SimpleVfxState> {
         public HomingMissileRenderer(EntityRendererProvider.Context ctx) {
             super(ctx);
@@ -113,18 +118,22 @@ public final class VfxRenderers {
 
         @Override
         public void submit(SimpleVfxState state, PoseStack poseStack, SubmitNodeCollector collector, CameraRenderState camera) {
+            float flicker = 0.9f + 0.16f * (float) Math.sin(state.spinTicks * 1.7f);
             poseStack.pushPose();
-            poseStack.translate(0.0, 0.12, 0.0);
-            poseStack.rotateDegrees(Axis.YP, state.spinTicks * 22.0f);
-            collector.submitCustomGeometry(poseStack, RenderTypes.lightning(), (pose, vc) -> {
-                Matrix4f mat = pose.pose();
-                drawDiamond(mat, vc, 0.22f, 255, 245, 190, 240);
-                drawDiamond(mat, vc, 0.36f, 255, 130, 35, 150);
+            poseStack.translate(0.0, 0.16, 0.0);
+            collector.submitCustomGeometry(poseStack, VfxBurstManager.vfxType(VfxBurstManager.TEX_GLOW), (pose, vc) -> {
+                VfxBurstManager.drawGlowCross(pose, vc, 0.72f * flicker, 0f, 255, 140, 40, 215);
+                VfxBurstManager.drawGlowCross(pose, vc, 0.34f * flicker, 0f, 255, 245, 195, 245);
             });
+            poseStack.rotateDegrees(Axis.YP, state.spinTicks * 22.0f);
+            collector.submitCustomGeometry(poseStack, VfxBurstManager.vfxType(VfxBurstManager.TEX_SHOCKWAVE), (pose, vc) ->
+                VfxBurstManager.drawRing(pose, vc, 0.5f * flicker, 1f, 255, 165, 55, 175)
+            );
             poseStack.popPose();
         }
     }
 
+    /** ChaosOrb: pulsing magenta core wrapped in dual tilted orbital rings. */
     public static class ChaosOrbRenderer extends EntityRenderer<HeroAbilityEntities.ChaosOrbEntity, SimpleVfxState> {
         public ChaosOrbRenderer(EntityRendererProvider.Context ctx) {
             super(ctx);
@@ -143,26 +152,28 @@ public final class VfxRenderers {
 
         @Override
         public void submit(SimpleVfxState state, PoseStack poseStack, SubmitNodeCollector collector, CameraRenderState camera) {
+            float pulse = 0.92f + 0.12f * (float) Math.sin(state.spinTicks * 0.8f);
             poseStack.pushPose();
-            poseStack.translate(0.0, 0.2, 0.0);
-            collector.submitCustomGeometry(poseStack, RenderTypes.lightning(), (pose, vc) -> {
-                Matrix4f mat = pose.pose();
-                drawDiamond(mat, vc, 0.28f, 255, 180, 235, 225);
+            poseStack.translate(0.0, 0.25, 0.0);
+            collector.submitCustomGeometry(poseStack, VfxBurstManager.vfxType(VfxBurstManager.TEX_GLOW), (pose, vc) -> {
+                VfxBurstManager.drawGlowCross(pose, vc, 1.05f * pulse, 0f, 205, 45, 255, 205);
+                VfxBurstManager.drawGlowCross(pose, vc, 0.48f * pulse, 0f, 255, 190, 245, 245);
             });
             poseStack.rotateDegrees(Axis.XP, 35.0f);
             poseStack.rotateDegrees(Axis.YP, state.spinTicks * 16.0f);
-            collector.submitCustomGeometry(poseStack, RenderTypes.lightning(), (pose, vc) ->
-                VfxBurstManager.drawShockwaveRing(pose.pose(), vc, 0.65f, 0.12f, 16, 220, 45, 255, 195)
+            collector.submitCustomGeometry(poseStack, VfxBurstManager.vfxType(VfxBurstManager.TEX_SHOCKWAVE), (pose, vc) ->
+                VfxBurstManager.drawRing(pose, vc, 0.86f * pulse, 1f, 220, 55, 255, 195)
             );
             poseStack.rotateDegrees(Axis.ZP, 72.0f);
             poseStack.rotateDegrees(Axis.YP, -state.spinTicks * 20.0f);
-            collector.submitCustomGeometry(poseStack, RenderTypes.lightning(), (pose, vc) ->
-                VfxBurstManager.drawShockwaveRing(pose.pose(), vc, 0.52f, 0.10f, 14, 255, 45, 120, 175)
+            collector.submitCustomGeometry(poseStack, VfxBurstManager.vfxType(VfxBurstManager.TEX_SHOCKWAVE), (pose, vc) ->
+                VfxBurstManager.drawRing(pose, vc, 0.68f * pulse, 1f, 255, 55, 130, 175)
             );
             poseStack.popPose();
         }
     }
 
+    /** RuneRing: rotating Astral Warden golden mandala (radius 4.0). */
     public static class RuneRingRenderer extends EntityRenderer<HeroAbilityEntities.RuneRingEntity, SimpleVfxState> {
         public RuneRingRenderer(EntityRendererProvider.Context ctx) {
             super(ctx);
@@ -181,22 +192,25 @@ public final class VfxRenderers {
 
         @Override
         public void submit(SimpleVfxState state, PoseStack poseStack, SubmitNodeCollector collector, CameraRenderState camera) {
+            float pulse = 0.9f + 0.1f * (float) Math.sin(state.spinTicks * 0.25f);
             poseStack.pushPose();
-            poseStack.translate(0.0, 0.18, 0.0);
+            poseStack.translate(0.0, 0.2, 0.0);
+            collector.submitCustomGeometry(poseStack, VfxBurstManager.vfxType(VfxBurstManager.TEX_GLOW), (pose, vc) ->
+                VfxBurstManager.drawGlowCross(pose, vc, 3.2f * pulse, 0f, 255, 190, 70, 95)
+            );
             poseStack.rotateDegrees(Axis.YP, state.spinTicks * 2.2f);
-            collector.submitCustomGeometry(poseStack, RenderTypes.lightning(), (pose, vc) -> {
-                Matrix4f mat = pose.pose();
-                // Double golden mandala circle
-                VfxBurstManager.drawShockwaveRing(mat, vc, 4.0f, 0.22f, 28, 255, 210, 77, 190);
-                VfxBurstManager.drawShockwaveRing(mat, vc, 3.1f, 0.14f, 24, 255, 240, 170, 150);
-                // Inscribed rotating hexagram (2 overlapping triangles)
-                drawStarTriangle(mat, vc, 3.6f, 0.0f, 255, 215, 90, 170);
-                drawStarTriangle(mat, vc, 3.6f, (float) (Math.PI / 3.0), 255, 180, 50, 155);
+            collector.submitCustomGeometry(poseStack, VfxBurstManager.vfxType(VfxBurstManager.TEX_SHOCKWAVE), (pose, vc) -> {
+                VfxBurstManager.drawRing(pose, vc, 4.0f * pulse, 1f, 255, 210, 80, 200);
+                VfxBurstManager.drawRing(pose, vc, 3.05f * pulse, 1f, 255, 240, 180, 150);
             });
+            collector.submitCustomGeometry(poseStack, VfxBurstManager.vfxType(VfxBurstManager.TEX_CRACK), (pose, vc) ->
+                VfxBurstManager.drawCrack(pose, vc, 3.8f * pulse, 255, 205, 85, 175)
+            );
             poseStack.popPose();
         }
     }
 
+    /** OrbitalBeam: shrinking cyan warning reticle -> blazing 68-block orbital laser column. */
     public static class OrbitalBeamRenderer extends EntityRenderer<HeroAbilityEntities.OrbitalBeamEntity, SimpleVfxState> {
         public OrbitalBeamRenderer(EntityRendererProvider.Context ctx) {
             super(ctx);
@@ -218,52 +232,36 @@ public final class VfxRenderers {
         @Override
         public void submit(SimpleVfxState state, PoseStack poseStack, SubmitNodeCollector collector, CameraRenderState camera) {
             poseStack.pushPose();
-            poseStack.translate(0.0, 0.12, 0.0);
+            poseStack.translate(0.0, 0.14, 0.0);
             if (!state.flag) {
-                // Telegraph: outer target boundary + shrinking reticle + vertical sightline
-                float shrink = 3.8f * Math.max(0.18f, state.param / 28.0f);
+                // Telegraph: outer target boundary + shrinking reticle + thin vertical sightline
+                float shrink = 3.9f * Math.max(0.18f, state.param / 28.0f);
+                collector.submitCustomGeometry(poseStack, VfxBurstManager.vfxType(VfxBurstManager.TEX_SHOCKWAVE), (pose, vc) -> {
+                    VfxBurstManager.drawRing(pose, vc, 3.95f, 1f, 56, 232, 255, 190);
+                    VfxBurstManager.drawRing(pose, vc, shrink, 1f, 235, 255, 255, 225);
+                });
+                collector.submitCustomGeometry(poseStack, VfxBurstManager.vfxType(VfxBurstManager.TEX_PILLAR), (pose, vc) ->
+                    VfxBurstManager.drawPillar(pose, vc, 0.26f, 48.0f, 56, 232, 255, 110)
+                );
                 poseStack.rotateDegrees(Axis.YP, state.spinTicks * 5.0f);
-                collector.submitCustomGeometry(poseStack, RenderTypes.lightning(), (pose, vc) -> {
-                    Matrix4f mat = pose.pose();
-                    VfxBurstManager.drawShockwaveRing(mat, vc, 3.9f, 0.20f, 24, 56, 232, 255, 180);
-                    VfxBurstManager.drawShockwaveRing(mat, vc, shrink, 0.26f, 24, 255, 255, 255, 220);
-                    VfxBurstManager.drawVolumetricPillar(mat, vc, 0.22f, 48.0f, 56, 232, 255, 95);
-                });
+                collector.submitCustomGeometry(poseStack, VfxBurstManager.vfxType(VfxBurstManager.TEX_CRACK), (pose, vc) ->
+                    VfxBurstManager.drawCrack(pose, vc, 3.4f, 120, 240, 255, 140)
+                );
             } else {
-                // Detonation: blazing multi-shell orbital laser column!
-                collector.submitCustomGeometry(poseStack, RenderTypes.lightning(), (pose, vc) -> {
-                    Matrix4f mat = pose.pose();
-                    VfxBurstManager.drawVolumetricPillar(mat, vc, 2.5f, 68.0f, 56, 232, 255, 225);
-                    VfxBurstManager.drawShockwaveRing(mat, vc, 4.6f, 0.7f, 28, 220, 252, 255, 230);
+                // Detonation: blazing multi-shell orbital laser column + shock ring + bloom flash
+                collector.submitCustomGeometry(poseStack, VfxBurstManager.vfxType(VfxBurstManager.TEX_PILLAR), (pose, vc) -> {
+                    VfxBurstManager.drawPillar(pose, vc, 2.9f, 68.0f, 56, 220, 255, 235);
+                    VfxBurstManager.drawPillar(pose, vc, 1.35f, 68.0f, 225, 250, 255, 240);
                 });
+                collector.submitCustomGeometry(poseStack, VfxBurstManager.vfxType(VfxBurstManager.TEX_SHOCKWAVE), (pose, vc) -> {
+                    VfxBurstManager.drawRing(pose, vc, 4.9f, 1f, 200, 248, 255, 235);
+                    VfxBurstManager.drawRing(pose, vc, 3.2f, 1f, 255, 255, 255, 200);
+                });
+                collector.submitCustomGeometry(poseStack, VfxBurstManager.vfxType(VfxBurstManager.TEX_GLOW), (pose, vc) ->
+                    VfxBurstManager.drawGlowCross(pose, vc, 7.5f, 0f, 150, 240, 255, 185)
+                );
             }
             poseStack.popPose();
-        }
-    }
-
-    private static void drawDiamond(Matrix4f mat, VertexConsumer vc, float r, int cr, int cg, int cb, int ca) {
-        // Simple 8-face octahedron rendered as 4-vertex double-sided quads
-        VfxBurstManager.quad(vc, mat, 0, r, 0, r, 0, 0, 0, -r, 0, -r, 0, 0, cr, cg, cb, ca);
-        VfxBurstManager.quad(vc, mat, 0, r, 0, 0, 0, r, 0, -r, 0, 0, 0, -r, cr, cg, cb, ca);
-        VfxBurstManager.quad(vc, mat, r, 0, 0, 0, 0, r, -r, 0, 0, 0, 0, -r, cr, cg, cb, ca);
-    }
-
-    private static void drawStarTriangle(Matrix4f mat, VertexConsumer vc, float radius, float offset, int r, int g, int b, int a) {
-        for (int i = 0; i < 3; i++) {
-            double a0 = offset + (Math.PI * 2.0 * i) / 3.0;
-            double a1 = offset + (Math.PI * 2.0 * (i + 1)) / 3.0;
-            float x0 = (float) Math.cos(a0) * radius, z0 = (float) Math.sin(a0) * radius;
-            float x1 = (float) Math.cos(a1) * radius, z1 = (float) Math.sin(a1) * radius;
-            float nx = -(z1 - z0), nz = (x1 - x0);
-            float len = Math.max(0.001f, (float) Math.sqrt(nx * nx + nz * nz));
-            nx = (nx / len) * 0.11f;
-            nz = (nz / len) * 0.11f;
-            VfxBurstManager.quad(vc, mat,
-                x0 - nx, 0.04f, z0 - nz,
-                x0 + nx, 0.04f, z0 + nz,
-                x1 + nx, 0.04f, z1 + nz,
-                x1 - nx, 0.04f, z1 - nz,
-                r, g, b, a);
         }
     }
 }

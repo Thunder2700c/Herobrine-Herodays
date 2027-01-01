@@ -40,12 +40,16 @@ public class IncursionMod implements ModInitializer {
         ServerPlayNetworking.registerGlobalReceiver(IncursionPackets.SanctuaryActionPayload.TYPE, (payload, ctx) ->
             ctx.server().execute(() -> {
                 var sp = ctx.player();
+                if (!RpgManager.isNearAnchor(sp)) {
+                    sp.sendSystemMessage(net.minecraft.network.chat.Component.literal("§cYou must be at an Incursion Rift Anchor to use the Sanctuary."));
+                    return;
+                }
                 if (payload.action() >= 0 && payload.action() <= 3) {
                     RpgManager.handleSanctuaryUpgrade(sp, payload.action());
                 } else if (payload.action() == 4) {
                     RpgManager.restAtAnchor(sp);
                 } else if (payload.action() == 5) {
-                    ClashDirector.beginClash(ctx.server(), sp);
+                    RpgManager.tryStartClash(sp);
                 }
             })
         );
@@ -66,7 +70,16 @@ public class IncursionMod implements ModInitializer {
             RpgManager.tick(server);
             IncursionTickHandler.tick(server);
         });
-        ServerLifecycleEvents.SERVER_STOPPING.register(server -> IncursionTickHandler.clearBossBars());
+        ServerLifecycleEvents.SERVER_STARTED.register(server -> FinalBreathHandler.resumeOnServerStarted(server));
+        ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
+            IncursionTickHandler.clearBossBars();
+            FinalBreathHandler.clear();
+            com.incursion.combat.ClashDirector.reset();
+            com.incursion.combat.MegawarWaveDirector.reset();
+            com.incursion.combat.RecruitmentDirector.reset();
+            com.incursion.story.WorldEventDirector.clear();
+            com.incursion.dimension.ConvergenceDimensionManager.resetHandle();
+        });
 
         LOGGER.info("Herobrine: Herodays initialized (mod id: {})", MOD_ID);
     }

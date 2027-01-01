@@ -46,6 +46,7 @@ public class IncursionWorldState extends SavedData {
         Codec.BOOL.optionalFieldOf("prologue_done", false).forGetter(s -> s.prologueDone),
         BlockPos.CODEC.optionalFieldOf("prologue_center", BlockPos.ZERO).forGetter(s -> s.prologueCenter),
         Codec.INT.optionalFieldOf("last_choice", -1).forGetter(s -> s.lastDialogueChoice),
+        BlockPos.CODEC.listOf().optionalFieldOf("rift_outposts", List.of()).forGetter(s -> s.riftOutposts),
         BATTLE_CODEC.optionalFieldOf("battle", BattleSnapshot.DEFAULT).forGetter(IncursionWorldState::snapshotBattle)
     ).apply(instance, IncursionWorldState::new));
 
@@ -80,6 +81,7 @@ public class IncursionWorldState extends SavedData {
     private int recruitedMask = 0;
     private int siteSpawnedMask = 0;
     private List<BlockPos> signalSites = new ArrayList<>();
+    private List<BlockPos> riftOutposts = new ArrayList<>();
     private BlockPos anchorPos = BlockPos.ZERO;
     private boolean anchorPlaced = false;
     private boolean convergenceOpen = false;
@@ -118,12 +120,14 @@ public class IncursionWorldState extends SavedData {
         boolean prologueDone,
         BlockPos prologueCenter,
         int lastDialogueChoice,
+        List<BlockPos> riftOutposts,
         BattleSnapshot battle
     ) {
         this.phase = IncursionPhase.byIndex(phaseIndex);
         this.recruitedMask = recruitedMask;
         this.siteSpawnedMask = siteSpawnedMask;
         this.signalSites = new ArrayList<>(signalSites);
+        this.riftOutposts = new ArrayList<>(riftOutposts);
         this.anchorPos = anchorPos;
         this.anchorPlaced = anchorPlaced;
         this.runCounter = runCounter;
@@ -218,6 +222,17 @@ public class IncursionWorldState extends SavedData {
 
     public List<BlockPos> getSignalSites() {
         return signalSites;
+    }
+
+    public List<BlockPos> getRiftOutposts() {
+        return riftOutposts;
+    }
+
+    public void addRiftOutpost(BlockPos pos) {
+        if (riftOutposts.size() < 16) {
+            riftOutposts.add(pos.immutable());
+            setDirty();
+        }
     }
 
     public void setSignalSites(List<BlockPos> sites) {
@@ -320,6 +335,11 @@ public class IncursionWorldState extends SavedData {
 
     public void markVariantDefeated(int idx) {
         this.variantsDefeatedMask |= (1 << idx);
+        setDirty();
+    }
+
+    public void setVariantsDefeatedMask(int mask) {
+        this.variantsDefeatedMask = mask & ALL_VARIANTS_MASK;
         setDirty();
     }
 
@@ -448,6 +468,7 @@ public class IncursionWorldState extends SavedData {
         this.recruitedMask = 0;
         this.siteSpawnedMask = 0;
         this.signalSites.clear();
+        this.riftOutposts.clear();
         this.anchorPos = BlockPos.ZERO;
         this.anchorPlaced = false;
         this.convergenceOpen = false;

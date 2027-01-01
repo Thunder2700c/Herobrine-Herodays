@@ -31,8 +31,10 @@ public class CoalitionHornItem extends Item {
             sp.sendSystemMessage(Component.literal("§eCoalition Team-Up Charge: §f" + ws.getTeamUpCharge() + "% §7(need 100%)"));
             return InteractionResult.SUCCESS;
         }
-        MegawarWaveDirector.triggerCombinedUltimate(sl, sp);
-        sp.getCooldowns().addCooldown(sp.getItemInHand(hand), 100);
+        boolean ok = MegawarWaveDirector.triggerCombinedUltimate(sl, sp);
+        if (ok) {
+            sp.getCooldowns().addCooldown(sp.getItemInHand(hand), 100);
+        }
         return InteractionResult.SUCCESS;
     }
 }

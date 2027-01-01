@@ -36,6 +36,13 @@ import net.minecraft.world.phys.AABB;
 public final class RecruitmentDirector {
     private static final int[] SPARRING_TICKS = new int[4];
     private static final int[] SITE_ACTIVE_TICKS = new int[4];
+    private static final java.util.UUID[] SITE_HERO_UUIDS = new java.util.UUID[4];
+
+    public static void reset() {
+        java.util.Arrays.fill(SPARRING_TICKS, 0);
+        java.util.Arrays.fill(SITE_ACTIVE_TICKS, 0);
+        java.util.Arrays.fill(SITE_HERO_UUIDS, null);
+    }
 
     private RecruitmentDirector() {
     }
@@ -85,14 +92,34 @@ public final class RecruitmentDirector {
                     completeRecruitment(server, overworld, nearby, i, site);
                 }
             }
-            // Sites 1 (Arc Relay) and 2 (3 Stasis Locks) complete via real block interactions!
+            else if (i == 2 && SITE_ACTIVE_TICKS[i] > 40) {
+                // Fallback completion if all 3 Stasis Lock crystals are gone (e.g. broken by explosion/another player)
+                int locks = 0;
+                for (int dx = -8; dx <= 8; dx++) {
+                    for (int dy = -3; dy <= 6; dy++) {
+                        for (int dz = -8; dz <= 8; dz++) {
+                            if (overworld.getBlockState(site.offset(dx, dy, dz)).is(ModRegistry.STASIS_LOCK)) {
+                                locks++;
+                            }
+                        }
+                    }
+                }
+                if (locks == 0) {
+                    completeRecruitment(server, overworld, nearby, i, site);
+                }
+            }
         }
     }
 
     private static void spawnEncounterAtSite(ServerLevel overworld, BlockPos site, int heroIndex, ServerPlayer player) {
         ArenaStructurePlacer.buildSignalSite(overworld, site, heroIndex);
+        SPARRING_TICKS[heroIndex] = 0;
+        SITE_ACTIVE_TICKS[heroIndex] = 0;
         AbstractHeroEntity hero = ModRegistry.createPrimeHero(heroIndex, overworld);
-        hero.snapTo(site.getX() + 0.5, site.getY() + 1.0, site.getZ() + 2.5, 0, 0);
+        hero.setFaction(HeroFaction.EARTH_PRIME);
+        hero.setCombatState(HeroCombatState.ACTIVE);
+        hero.snapTo(site.getX() + 0.5, site.getY(), site.getZ() + 2.5, 0, 0);
+        SITE_HERO_UUIDS[heroIndex] = hero.getUUID();
         if (heroIndex == 3) {
             hero.setSparringMode(true);
             ServerPlayNetworking.send(player, new IncursionPackets.ComicCaptionPayload(
@@ -125,17 +152,17 @@ public final class RecruitmentDirector {
             for (int w = 0; w < walkers; w++) {
                 double ang = (Math.PI * 2.0 * w) / walkers;
                 var walker = new HerobrineEntities.RiftWalkerEntity(ModRegistry.RIFT_WALKER, overworld);
-                walker.snapTo(site.getX() + Math.cos(ang) * 7.0, site.getY() + 1.0, site.getZ() + Math.sin(ang) * 7.0, 0, 0);
+                walker.snapTo(site.getX() + Math.cos(ang) * 7.0, site.getY(), site.getZ() + Math.sin(ang) * 7.0, 0, 0);
                 overworld.addFreshEntity(walker);
             }
             if (heroIndex >= 1) {
                 var watcher = new HerobrineEntities.GlitchWatcherEntity(ModRegistry.GLITCH_WATCHER, overworld);
-                watcher.snapTo(site.getX() + 5.0, site.getY() + 1.0, site.getZ() - 5.0, 0, 0);
+                watcher.snapTo(site.getX() + 5.0, site.getY(), site.getZ() - 5.0, 0, 0);
                 overworld.addFreshEntity(watcher);
             }
             if (heroIndex == 2) {
                 var jug = new HerobrineEntities.RiftJuggernautEntity(ModRegistry.RIFT_JUGGERNAUT, overworld);
-                jug.snapTo(site.getX() - 6.0, site.getY() + 1.0, site.getZ() - 4.0, 0, 0);
+                jug.snapTo(site.getX() - 6.0, site.getY(), site.getZ() - 4.0, 0, 0);
                 overworld.addFreshEntity(jug);
             }
         }
@@ -145,7 +172,7 @@ public final class RecruitmentDirector {
     }
 
     public static void setHeroCheckpoint(ServerLevel overworld, ServerPlayer player, BlockPos site, String label) {
-        BlockPos safeSpot = site.offset(0, 1, 2);
+        BlockPos safeSpot = site.offset(0, 0, 2);
         ServerPlayer.RespawnConfig cfg = new ServerPlayer.RespawnConfig(
             LevelData.RespawnData.of(overworld.dimension(), safeSpot, player.getYRot(), 0.0f),
             true
@@ -162,8 +189,29 @@ public final class RecruitmentDirector {
             return;
         }
         ws.markHeroRecruited(heroIndex);
+        SPARRING_TICKS[heroIndex] = 0;
+        SITE_ACTIVE_TICKS[heroIndex] = 0;
         boolean found = false;
-        for (AbstractHeroEntity hero : overworld.getEntitiesOfClass(AbstractHeroEntity.class, new AABB(site).inflate(40.0), h -> h.getHeroIndex() == heroIndex)) {
+        java.util.List<AbstractHeroEntity> candidates = new ArrayList<>();
+        java.util.UUID tracked = SITE_HERO_UUIDS[heroIndex];
+        if (tracked != null) {
+            for (ServerLevel sl : server.getAllLevels()) {
+                if (sl.getEntity(tracked) instanceof AbstractHeroEntity h && h.getHeroIndex() == heroIndex) {
+                    candidates.add(h);
+                    break;
+                }
+            }
+        }
+        if (candidates.isEmpty()) {
+            candidates.addAll(overworld.getEntitiesOfClass(AbstractHeroEntity.class, new AABB(site).inflate(160.0), h -> h.getHeroIndex() == heroIndex));
+        }
+        if (candidates.isEmpty()) {
+            for (AbstractHeroEntity h : overworld.getEntitiesOfClass(AbstractHeroEntity.class, new AABB(-30000000, -128, -30000000, 30000000, 512, 30000000), h -> h.getHeroIndex() == heroIndex)) {
+                candidates.add(h);
+                break;
+            }
+        }
+        for (AbstractHeroEntity hero : candidates) {
             hero.setSparringMode(false);
             hero.setRecruitedAlly(true);
             hero.setFaction(HeroFaction.EARTH_PRIME);
@@ -171,11 +219,19 @@ public final class RecruitmentDirector {
             hero.setHealth(hero.getMaxHealth());
             found = true;
         }
+        SITE_HERO_UUIDS[heroIndex] = null;
         if (!found) {
             AbstractHeroEntity hero = ModRegistry.createPrimeHero(heroIndex, overworld);
             hero.setRecruitedAlly(true);
+            hero.setFaction(HeroFaction.EARTH_PRIME);
+            hero.setCombatState(HeroCombatState.ACTIVE);
             hero.snapTo(player.getX() + 2.0, player.getY(), player.getZ() + 2.0, 0, 0);
             overworld.addFreshEntity(hero);
+        }
+        // Clear leftover ambush hostiles so the site doesn't stay a deathtrap after joining
+        for (Entity e : overworld.getEntitiesOfClass(Entity.class, new AABB(site).inflate(36.0),
+            e -> e instanceof HerobrineEntities.RiftWalkerEntity || e instanceof HerobrineEntities.GlitchWatcherEntity || e instanceof HerobrineEntities.RiftJuggernautEntity)) {
+            e.discard();
         }
         overworld.sendParticles(ParticleTypes.END_ROD, site.getX() + 0.5, site.getY() + 2.0, site.getZ() + 0.5, 25, 1.0, 1.2, 1.0, 0.1);
         overworld.playSound(null, site, SoundEvents.BEACON_ACTIVATE, SoundSource.PLAYERS, 1.0f, 1.3f);
@@ -215,14 +271,24 @@ public final class RecruitmentDirector {
 
     public static void onArcRelayCharged(ServerLevel overworld, ServerPlayer sp, BlockPos pos) {
         IncursionWorldState ws = IncursionWorldState.get(overworld.getServer().overworld());
-        if (!ws.isHeroRecruited(1)) {
-            completeRecruitment(overworld.getServer(), overworld, sp, 1, pos);
+        if (ws.getPhase() != IncursionPhase.RECRUITING || ws.isHeroRecruited(1)) {
+            return;
         }
+        List<BlockPos> sites = ws.getSignalSites();
+        if (sites.size() <= 1) {
+            return;
+        }
+        BlockPos site = sites.get(1);
+        if (pos.distSqr(site) > 12.0 * 12.0 || !overworld.getBlockState(pos).is(ModRegistry.ARC_RELAY)) {
+            sp.sendSystemMessage(Component.literal("§cThat Arc Relay is not the active Signal Site #2 pylon."));
+            return;
+        }
+        completeRecruitment(overworld.getServer(), overworld, sp, 1, site);
     }
 
     public static void onStasisLockBroken(ServerLevel overworld, ServerPlayer sp, BlockPos brokenPos) {
         IncursionWorldState ws = IncursionWorldState.get(overworld.getServer().overworld());
-        if (ws.isHeroRecruited(2)) {
+        if (ws.getPhase() != IncursionPhase.RECRUITING || ws.isHeroRecruited(2)) {
             return;
         }
         List<BlockPos> sites = ws.getSignalSites();
@@ -230,6 +296,9 @@ public final class RecruitmentDirector {
             return;
         }
         BlockPos site = sites.get(2);
+        if (brokenPos.distSqr(site) > 12.0 * 12.0) {
+            return;
+        }
         int remaining = 0;
         for (int dx = -6; dx <= 6; dx++) {
             for (int dy = -2; dy <= 5; dy++) {
@@ -266,28 +335,44 @@ public final class RecruitmentDirector {
     public static int rallyAlliedHeroesTo(ServerLevel targetLevel, ServerPlayer player) {
         MinecraftServer server = targetLevel.getServer();
         IncursionWorldState ws = IncursionWorldState.get(server.overworld());
-        List<AbstractHeroEntity> existing = new ArrayList<>();
-        for (ServerLevel sl : server.getAllLevels()) {
-            existing.addAll(sl.getEntitiesOfClass(
-                AbstractHeroEntity.class,
-                new AABB(player.blockPosition()).inflate(1024.0),
-                h -> h.getFaction().isAlliedWithPlayer()
-            ));
-        }
-        // Spawn any missing recruited Earth-Prime heroes
+        List<AbstractHeroEntity> inLevel = new ArrayList<>(targetLevel.getEntitiesOfClass(
+            AbstractHeroEntity.class,
+            player.getBoundingBox().inflate(2048.0),
+            h -> h.getFaction().isAlliedWithPlayer()
+        ));
+        // Spawn missing recruited Earth-Prime heroes only if they do not exist in ANY dimension (prevents duplicates/corruption)
         for (int i = 0; i < 4; i++) {
             final int idx = i;
-            if (ws.isHeroRecruited(i) && existing.stream().noneMatch(h -> h.getHeroIndex() == idx)) {
+            if (!ws.isHeroRecruited(i)) {
+                continue;
+            }
+            boolean existsAnywhere = false;
+            for (ServerLevel sl : server.getAllLevels()) {
+                if (!sl.getEntitiesOfClass(AbstractHeroEntity.class,
+                    new AABB(-30000000, -128, -30000000, 30000000, 512, 30000000),
+                    h -> h.getHeroIndex() == idx && h.getFaction().isAlliedWithPlayer()).isEmpty()) {
+                    existsAnywhere = true;
+                    break;
+                }
+            }
+            if (!existsAnywhere) {
                 AbstractHeroEntity hero = ModRegistry.createPrimeHero(i, targetLevel);
                 hero.setRecruitedAlly(true);
+                hero.setFaction(HeroFaction.EARTH_PRIME);
+                hero.setCombatState(HeroCombatState.ACTIVE);
                 hero.snapTo(player.getX(), player.getY(), player.getZ(), 0, 0);
                 targetLevel.addFreshEntity(hero);
-                existing.add(hero);
+                inLevel.add(hero);
             }
         }
+        // Only rally heroes already present in the target level so arena/overworld rosters never cross-contaminate.
         int n = 0;
-        for (AbstractHeroEntity hero : existing) {
-            double ang = (Math.PI * 2.0 * n) / Math.max(1, existing.size());
+        int total = Math.max(1, inLevel.size());
+        for (AbstractHeroEntity hero : inLevel) {
+            if (hero.isSparringMode()) {
+                continue;
+            }
+            double ang = (Math.PI * 2.0 * n) / total;
             hero.safeTeleportTo(targetLevel, player.getX() + Math.cos(ang) * 3.0, player.getY(), player.getZ() + Math.sin(ang) * 3.0);
             n++;
         }

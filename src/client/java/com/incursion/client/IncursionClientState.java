@@ -6,6 +6,7 @@ import java.util.List;
 
 public final class IncursionClientState {
     public static int skyMood = 0;
+    public static int renderSkyMood = 0;
     public static float targetSkyBlend = 0f;
     private static float skyBlend = 0f;
     public static int flashTicks = 0;
@@ -85,6 +86,9 @@ public final class IncursionClientState {
 
     public static void updateAtmosphere(IncursionPackets.AtmospherePayload payload) {
         skyMood = payload.skyMood();
+        if (skyMood != 0) {
+            renderSkyMood = skyMood;
+        }
         targetSkyBlend = skyMood == 0 ? 0f : Math.max(0f, Math.min(1f, payload.intensity()));
         if (payload.flashTicks() > 0) {
             flashTicks = Math.max(flashTicks, payload.flashTicks());
@@ -173,8 +177,6 @@ public final class IncursionClientState {
         camEndX = p.camEndX(); camEndY = p.camEndY(); camEndZ = p.camEndZ();
         lookStartX = p.lookStartX(); lookStartY = p.lookStartY(); lookStartZ = p.lookStartZ();
         lookEndX = p.lookEndX(); lookEndY = p.lookEndY(); lookEndZ = p.lookEndZ();
-        lastCamX = camStartX; lastCamY = camStartY; lastCamZ = camStartZ;
-        lastLookX = lookStartX; lastLookY = lookStartY; lastLookZ = lookStartZ;
     }
 
     public static void endCutscene(int easeOutTicks) {
@@ -188,9 +190,75 @@ public final class IncursionClientState {
 
     public static void triggerShake(float intensity, int durationTicks, float fovKick) {
         shakeIntensity = Math.max(shakeIntensity, Math.max(0f, Math.min(2.0f, intensity)));
-        shakeMaxTicks = Math.max(1, durationTicks);
+        if (durationTicks >= shakeTicks) {
+            shakeMaxTicks = Math.max(1, durationTicks);
+        }
         shakeTicks = Math.max(shakeTicks, durationTicks);
         fovPunch = Math.max(fovPunch, Math.max(0f, Math.min(20.0f, fovKick)));
+    }
+
+    /** Clears all transient client state (called on world join/disconnect to prevent stale camera/input locks). */
+    public static void reset() {
+        skyMood = 0;
+        renderSkyMood = 0;
+        targetSkyBlend = 0f;
+        skyBlend = 0f;
+        flashTicks = 0;
+        pulseColorRgb = 0xFF1F4E;
+        pulseTicks = 0;
+        captionIssue = "";
+        captionSpeaker = "";
+        captionBody = "";
+        captionAccentRgb = 0xFFD24D;
+        captionTicks = 0;
+        captionMaxTicks = 1;
+        bannerTitle = "";
+        bannerSubtitle = "";
+        bannerColorRgb = 0xFFD24D;
+        bannerTicks = 0;
+        bannerMaxTicks = 1;
+        essence = 0;
+        stamina = 100f;
+        maxStamina = 100f;
+        shakeIntensity = 0f;
+        shakeTicks = 0;
+        shakeMaxTicks = 1;
+        fovPunch = 0f;
+        subSpeaker = "";
+        subText = "";
+        subColorRgb = 0xFFD24D;
+        subTicks = 0;
+        cutsceneActive = false;
+        cutsceneId = "";
+        cutSpeaker = "";
+        cutRoleTag = "";
+        cutBody = "";
+        cutAccentRgb = 0xFFD24D;
+        cutChoiceA = "";
+        cutChoiceB = "";
+        cutAwaitInput = false;
+        cutCanSkip = true;
+        cutElapsedTicks = 0;
+        cutDurationTicks = 1;
+        cutFadeInTicks = 0;
+        camStartX = camStartY = camStartZ = 0f;
+        camEndX = camEndY = camEndZ = 0f;
+        lookStartX = lookStartY = lookStartZ = 0f;
+        lookEndX = lookEndY = lookEndZ = 0f;
+        lastCamX = lastCamY = lastCamZ = 0f;
+        lastLookX = lastLookY = lastLookZ = 0f;
+        easeOutTicksRemaining = 0;
+        easeOutTicksTotal = 1;
+        letterboxProgress = 0;
+        phaseIndex = 0;
+        objectiveText = "";
+        recruitedMask = 0;
+        armyRemaining = 0;
+        teamUpCharge = 0;
+        stabilizerProgress = 0;
+        heroes = new ArrayList<>();
+        com.incursion.client.render.VfxBurstManager.clear();
+        com.incursion.client.render.CinematicPoseManager.clearAll();
     }
 
     public static void showCombatSubtitle(IncursionPackets.CombatSubtitlePayload p) {
@@ -204,7 +272,7 @@ public final class IncursionClientState {
         if (shakeTicks <= 0 || shakeMaxTicks <= 0) {
             return 0f;
         }
-        float ratio = shakeTicks / (float) shakeMaxTicks;
+        float ratio = Math.min(1f, shakeTicks / (float) Math.max(1, shakeMaxTicks));
         return shakeIntensity * ratio * ratio; // Quadratic trauma decay
     }
 
@@ -231,6 +299,10 @@ public final class IncursionClientState {
             skyBlend = targetSkyBlend;
         } else {
             skyBlend += Math.signum(targetSkyBlend - skyBlend) * speed;
+        }
+        if (targetSkyBlend <= 0f && skyBlend <= 0.005f) {
+            skyBlend = 0f;
+            renderSkyMood = 0;
         }
         if (flashTicks > 0) {
             flashTicks--;

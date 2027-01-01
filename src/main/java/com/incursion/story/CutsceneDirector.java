@@ -73,6 +73,8 @@ public final class CutsceneDirector {
     private static boolean prologueDamageApplied = false;
     private static boolean arrowsFired = false;
     private static boolean blockTriggered = false;
+    private static int lastActionTick = -1;
+    private static IncursionPackets.CutsceneFramePayload lastFrame = null;
 
     private CutsceneDirector() {
     }
@@ -105,6 +107,7 @@ public final class CutsceneDirector {
     // Prologue: Solo + Co-op Traveler-vs-Wanderer Choreography
     // -------------------------------------------------------------------------
     public static void startPrologue(MinecraftServer server, ServerPlayer initiator) {
+        abortCurrentCutscene(server);
         ServerLevel ow = server.overworld();
         IncursionWorldState ws = IncursionWorldState.get(ow);
         ws.setPrologueDone(false);
@@ -372,6 +375,15 @@ public final class CutsceneDirector {
 
     private static void finishPrologue(MinecraftServer server, ServerLevel ow, LivingEntity prime, IncursionWorldState ws) {
         ws.setPrologueDone(true);
+        if ((prime == null || !prime.isAlive()) && ws.getPhase() == com.incursion.state.IncursionPhase.DORMANT) {
+            // Boss was removed/skipped mid-cutscene: spawn a fresh weakened Prime so Act I can never soft-lock.
+            HerobrineEntities.HerobrinePrimeEntity replacement = new HerobrineEntities.HerobrinePrimeEntity(ModRegistry.HEROBRINE_PRIME, ow);
+            replacement.snapTo(anchorOrigin.getX() + 0.5, anchorOrigin.getY() + 0.05, anchorOrigin.getZ() + 0.5 - 4.0, 0.0f, 0.0f);
+            float woundedHp = Math.min(135.0f, replacement.getMaxHealth() * 0.75f);
+            replacement.setHealth(woundedHp);
+            ow.addFreshEntity(replacement);
+            prime = replacement;
+        }
         if (prime != null && prime.isAlive()) {
             if (!prologueDamageApplied) {
                 float woundedHp = Math.min(135.0f, prime.getMaxHealth() * 0.75f);
@@ -396,6 +408,7 @@ public final class CutsceneDirector {
     // Post-Final-Breath "Someone Calls Us" Comms Cutscene (pans up to Cube Earths!)
     // -------------------------------------------------------------------------
     public static void startCommsCallCutscene(MinecraftServer server, BlockPos anchorPos) {
+        abortCurrentCutscene(server);
         ServerLevel ow = server.overworld();
         if (ow.players().isEmpty()) {
             return;
@@ -435,9 +448,7 @@ public final class CutsceneDirector {
     // Act I..IV Cutscenes
     // -------------------------------------------------------------------------
     public static void startFinalBreathCutscene(MinecraftServer server, LivingEntity herobrine) {
-        if (activeId != null) {
-            return;
-        }
+        abortCurrentCutscene(server);
         activeId = "final_breath";
         step = 0;
         stepTicks = 0;
@@ -465,9 +476,7 @@ public final class CutsceneDirector {
     }
 
     public static void startRecruitIntro(MinecraftServer server, ServerPlayer player, int heroIndex, AbstractHeroEntity hero) {
-        if (activeId != null) {
-            return;
-        }
+        abortCurrentCutscene(server);
         String name = switch (heroIndex) {
             case 0 -> "VANGUARD";
             case 1 -> "APEX MK";
@@ -515,6 +524,7 @@ public final class CutsceneDirector {
     }
 
     public static void startClashIntro(MinecraftServer server, ServerLevel conv) {
+        abortCurrentCutscene(server);
         activeId = "clash_intro";
         step = 0;
         stepTicks = 0;
@@ -565,6 +575,7 @@ public final class CutsceneDirector {
     }
 
     public static void startMegawarReveal(MinecraftServer server, ServerLevel conv) {
+        abortCurrentCutscene(server);
         activeId = "megawar_reveal";
         step = 0;
         stepTicks = stepMaxTicks = 76;
@@ -589,6 +600,7 @@ public final class CutsceneDirector {
     }
 
     public static void startEpilogueVictory(MinecraftServer server, ServerLevel conv, Runnable afterEpilogue) {
+        abortCurrentCutscene(server);
         activeId = "epilogue_victory";
         step = 0;
         stepTicks = stepMaxTicks = 130;
@@ -629,9 +641,13 @@ public final class CutsceneDirector {
         if ("prologue_opening".equals(activeId)) {
             tickPrologueChoreography(server);
         }
-        if (!awaitingInput && stepTicks > 0) {
+        if (stepTicks > 0) {
             stepTicks--;
             if (stepTicks == 0) {
+                if (awaitingInput) {
+                    // Auto-advance on input timeout so a paused/mobile/Bedrock client can never soft-lock the story.
+                    lastChoice = 0;
+                }
                 advance(server);
             }
         }
@@ -718,15 +734,32 @@ public final class CutsceneDirector {
             return;
         }
         MinecraftServer server = sender.level().getServer();
+        if (server.getTickCount() == lastActionTick) {
+            return; // debounce duplicate packets from the same tick
+        }
         if (action == 2) {
+            // Only the initiator/participants may skip a prologue/comms cutscene; otherwise anyone in it may skip.
+            if ("prologue_opening".equals(activeId) && !prologueParticipants.contains(sender.getUUID())) {
+                return;
+            }
+            if (activeId != null && activeId.startsWith("recruit_") && primaryPlayerUuid != null
+                && !primaryPlayerUuid.equals(sender.getUUID())) {
+                return;
+            }
+            lastActionTick = server.getTickCount();
             endCurrentCutscene(server);
             return;
         }
+        if (!awaitingInput) {
+            return; // continue/choice only valid on an awaiting-input frame
+        }
         if (action == 1) {
+            lastActionTick = server.getTickCount();
             lastChoice = choiceIndex == 1 ? 1 : 0;
             IncursionWorldState.get(server.overworld()).setLastDialogueChoice(lastChoice);
             advance(server);
-        } else if (action == 0 && awaitingInput) {
+        } else if (action == 0) {
+            lastActionTick = server.getTickCount();
             advance(server);
         }
     }
@@ -748,6 +781,15 @@ public final class CutsceneDirector {
     }
 
     public static void endCurrentCutscene(MinecraftServer server) {
+        endCutsceneInternal(server, true);
+    }
+
+    /** Ends the cutscene without invoking its finish callback (used by /incursion reset/replay). */
+    public static void abortCurrentCutscene(MinecraftServer server) {
+        endCutsceneInternal(server, false);
+    }
+
+    private static void endCutsceneInternal(MinecraftServer server, boolean runCallback) {
         if (activeId == null) {
             return;
         }
@@ -758,17 +800,26 @@ public final class CutsceneDirector {
         stepTicks = 0;
         awaitingInput = false;
         onFinishCallback = null;
+        lastFrame = null;
+        focusBossUuid = null;
+        actorHeroUuid = null;
 
         var endPkt = new IncursionPackets.CutsceneEndPayload(finished, 14);
         for (ServerPlayer sp : server.getPlayerList().getPlayers()) {
             ServerPlayNetworking.send(sp, endPkt);
             sendPose(server, sp, POSE_NONE, 0);
         }
-        if (cb != null) {
+        if (runCallback && cb != null) {
             cb.run();
         }
-        focusBossUuid = null;
-        actorHeroUuid = null;
+    }
+
+    /** Called on player JOIN: if a cutscene is mid-flight, resend the current frame so the newcomer isn't lost. */
+    public static void resendCurrentCutscene(ServerPlayer sp) {
+        if (activeId == null || lastFrame == null) {
+            return;
+        }
+        ServerPlayNetworking.send(sp, lastFrame);
     }
 
     private static LivingEntity findFocusBoss(MinecraftServer server) {
@@ -791,6 +842,7 @@ public final class CutsceneDirector {
     }
 
     private static void sendFrame(MinecraftServer server, IncursionPackets.CutsceneFramePayload payload) {
+        lastFrame = payload;
         for (ServerPlayer sp : server.getPlayerList().getPlayers()) {
             ServerPlayNetworking.send(sp, payload);
         }

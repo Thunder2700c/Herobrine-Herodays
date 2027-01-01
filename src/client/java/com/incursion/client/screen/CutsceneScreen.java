@@ -87,8 +87,14 @@ public class CutsceneScreen extends Screen {
             g.centeredText(this.font, "SKIP ▸", skipX + skipW / 2, skipY + 5, hoverSkip ? 0xFFFFE699 : 0xFFEAE3F2);
         }
 
+        // Lay out dialogue from the full body first so the band grows to fit long lines
+        String fullBody = IncursionClientState.cutBody;
+        int maxTextW = Math.min(420, sw - 64);
+        List<FormattedCharSequence> fullBodyLines = this.font.split(Component.literal(fullBody), maxTextW);
+        int bandH = Math.max(76, 48 + fullBodyLines.size() * 11);
+
         // Genshin-style lower dialogue band (transparent dark gradient illusion with clean layered fills)
-        int bandTop = sh - barH - 76;
+        int bandTop = sh - barH - bandH;
         g.fill(0, bandTop - 10, sw, bandTop, 0x33080510);
         g.fill(0, bandTop, sw, sh - barH, 0xB808060E);
 
@@ -96,8 +102,9 @@ public class CutsceneScreen extends Screen {
         int centerX = sw / 2;
         int nameY = bandTop + 8;
         int portraitX = Math.max(16, centerX - Math.min(200, sw / 3) - 34);
-        SpeakerPortraits.drawPortrait(g, IncursionClientState.cutSpeaker, portraitX, bandTop + 14, 34, accent);
-        g.centeredText(this.font, IncursionClientState.cutSpeaker, centerX, nameY, accent);
+        boolean hasPortrait = SpeakerPortraits.drawPortrait(g, IncursionClientState.cutSpeaker, portraitX, bandTop + 14, 34, accent);
+        int textCenterX = hasPortrait ? centerX : centerX;
+        g.centeredText(this.font, IncursionClientState.cutSpeaker, textCenterX, nameY, accent);
         if (!IncursionClientState.cutRoleTag.isEmpty()) {
             g.centeredText(this.font, IncursionClientState.cutRoleTag, centerX, nameY + 11, 0xFFBEB4CC);
         }
@@ -119,12 +126,23 @@ public class CutsceneScreen extends Screen {
             Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_BIT, pitch, 0.13f));
             lastBlipLen = visLen;
         }
-        String shown = full.substring(0, visLen);
-        int maxTextW = Math.min(420, sw - 64);
-        List<FormattedCharSequence> lines = this.font.split(Component.literal(shown), maxTextW);
         int ly = divY + 8;
-        for (FormattedCharSequence line : lines) {
-            g.centeredText(this.font, line, centerX, ly, 0xFFF7F2FC);
+        int remaining = visLen;
+        for (FormattedCharSequence line : fullBodyLines) {
+            if (remaining <= 0) {
+                break;
+            }
+            StringBuilder sb = new StringBuilder();
+            line.accept((idx, style, cp) -> {
+                sb.appendCodePoint(cp);
+                return true;
+            });
+            String lineStr = sb.toString();
+            int take = Math.min(remaining, lineStr.length());
+            if (take > 0) {
+                g.centeredText(this.font, Component.literal(lineStr.substring(0, take)), centerX, ly, 0xFFF7F2FC);
+            }
+            remaining -= take;
             ly += 11;
         }
 
@@ -213,11 +231,20 @@ public class CutsceneScreen extends Screen {
                 return true;
             }
         }
-        if (IncursionClientState.cutAwaitInput && (key == InputConstants.KEY_SPACE || key == InputConstants.KEY_RETURN)) {
+        if (!hasChoices() && IncursionClientState.cutAwaitInput && (key == InputConstants.KEY_SPACE || key == InputConstants.KEY_RETURN)) {
             ClientPlayNetworking.send(new IncursionPackets.CutsceneActionPayload(0, 0));
             return true;
         }
         return super.keyPressed(event);
+    }
+
+    @Override
+    public void removed() {
+        super.removed();
+        if (IncursionClientState.isCutsceneActive() && Minecraft.getInstance().getConnection() != null) {
+            // Screen was displaced (e.g. by the death screen) while a cutscene was still pending: end it cleanly.
+            ClientPlayNetworking.send(new IncursionPackets.CutsceneActionPayload(2, 0));
+        }
     }
 
     @Override

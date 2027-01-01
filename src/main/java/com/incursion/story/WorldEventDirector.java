@@ -25,14 +25,12 @@ import net.minecraft.world.level.levelgen.Heightmap;
  * - Fractured crying-obsidian Rift Outposts with loot chests & Buff Villager / Tobi scouts along routes!
  */
 public final class WorldEventDirector {
-    private static final List<BlockPos> SPAWNED_OUTPOSTS = new ArrayList<>();
     private static int tickCounter = 0;
 
     private WorldEventDirector() {
     }
 
     public static void clear() {
-        SPAWNED_OUTPOSTS.clear();
         tickCounter = 0;
     }
 
@@ -86,14 +84,14 @@ public final class WorldEventDirector {
         }
 
         // Dynamic Fractured Rift Outposts with loot chests & scouts along adventure routes (capped at 8)
-        if (phase == IncursionPhase.RECRUITING && tickCounter % 140 == 0 && SPAWNED_OUTPOSTS.size() < 8) {
+        if (phase == IncursionPhase.RECRUITING && tickCounter % 140 == 0 && ws.getRiftOutposts().size() < 8) {
             for (ServerPlayer sp : ow.players()) {
                 if (CutsceneDirector.isCutsceneActive()) {
                     continue;
                 }
                 BlockPos p = sp.blockPosition();
                 boolean tooClose = false;
-                for (BlockPos existing : SPAWNED_OUTPOSTS) {
+                for (BlockPos existing : ws.getRiftOutposts()) {
                     if (existing.distSqr(p) < 110 * 110) {
                         tooClose = true;
                         break;
@@ -116,7 +114,7 @@ public final class WorldEventDirector {
                 int oy = Math.max(64, ow.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, ox, oz));
                 BlockPos outpost = new BlockPos(ox, oy, oz);
                 ArenaStructurePlacer.buildRiftOutpost(ow, outpost);
-                SPAWNED_OUTPOSTS.add(outpost);
+                ws.addRiftOutpost(outpost);
 
                 for (int w = 0; w < 2; w++) {
                     var walker = new HerobrineEntities.RiftWalkerEntity(ModRegistry.RIFT_WALKER, ow);

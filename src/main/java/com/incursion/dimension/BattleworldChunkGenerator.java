@@ -60,7 +60,7 @@ public class BattleworldChunkGenerator extends VoidChunkGenerator {
         int cx = pos.x();
         int cz = pos.z();
         // Keep central arena clear (R < 48 blocks around 0,0)
-        if (Math.abs(cx) <= 2 && Math.abs(cz) <= 2) {
+        if (Math.abs(cx) <= 3 && Math.abs(cz) <= 3) {
             return CompletableFuture.completedFuture(chunk);
         }
         // Only generate on a bounded horizon ring to stay super fast and lightweight

@@ -36,7 +36,7 @@ public abstract class FogRendererMixin {
         if (data == null || data.color == null) {
             return;
         }
-        int mood = IncursionClientState.skyMood;
+        int mood = IncursionClientState.renderSkyMood;
         float tr, tg, tb;
         float envStartFactor = 1.0f;
         float envEndFactor = 1.0f;

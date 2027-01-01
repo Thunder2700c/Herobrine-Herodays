@@ -62,6 +62,7 @@ public final class StoryLockManager {
             if (ws.isStoryLocked() && !ws.isPrologueDone() && ws.getPhase() == IncursionPhase.DORMANT) {
                 PENDING_PROLOGUE_DELAY.put(sp.getUUID(), 12);
             }
+            CutsceneDirector.resendCurrentCutscene(sp);
         });
 
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) ->
@@ -117,7 +118,11 @@ public final class StoryLockManager {
                     it.remove();
                     ServerPlayer sp = server.getPlayerList().getPlayer(entry.getKey());
                     if (sp != null && ws.isStoryLocked() && !ws.isPrologueDone() && ws.getPhase() == IncursionPhase.DORMANT) {
-                        CutsceneDirector.startPrologue(server, sp);
+                        if (!CutsceneDirector.isCutsceneActive()) {
+                            CutsceneDirector.startPrologue(server, sp);
+                        } else {
+                            CutsceneDirector.resendCurrentCutscene(sp);
+                        }
                     }
                 } else {
                     entry.setValue(left);
