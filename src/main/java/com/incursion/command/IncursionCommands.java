@@ -77,6 +77,7 @@ public final class IncursionCommands {
                         ServerPlayer sp = ctx.getSource().getPlayerOrException();
                         MinecraftServer server = ctx.getSource().getServer();
                         CutsceneDirector.endCurrentCutscene(server);
+                        com.incursion.story.WorldEventDirector.clear();
                         FinalBreathHandler.clear();
                         IncursionWorldState ws = IncursionWorldState.get(server.overworld());
                         ws.setPhase(IncursionPhase.DORMANT);
@@ -105,6 +106,7 @@ public final class IncursionCommands {
                     .executes(ctx -> {
                         MinecraftServer server = ctx.getSource().getServer();
                         CutsceneDirector.endCurrentCutscene(server);
+                        com.incursion.story.WorldEventDirector.clear();
                         FinalBreathHandler.clear();
                         IncursionTickHandler.clearBossBars();
                         ConvergenceDimensionManager.deleteOrClose(server, true);

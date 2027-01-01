@@ -45,9 +45,10 @@ public abstract class SkyRendererMixin {
         }
         float tr, tg, tb, hr, hg, hb, starTarget;
         if (mood == 1) {
-            tr = 0.24f; tg = 0.03f; tb = 0.12f;
-            hr = 0.92f; hg = 0.14f; hb = 0.30f;
-            starTarget = 0.72f;
+            // Dark destruction sky so glowing colliding Cube Earths pop sharply!
+            tr = 0.055f; tg = 0.015f; tb = 0.045f;
+            hr = 0.78f; hg = 0.10f; hb = 0.22f;
+            starTarget = 0.95f;
         } else if (mood == 2) {
             tr = 0.10f; tg = 0.05f; tb = 0.24f;
             hr = 0.12f; hg = 0.82f; hb = 0.96f;

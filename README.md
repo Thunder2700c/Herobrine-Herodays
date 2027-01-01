@@ -1,4 +1,4 @@
-# Herobrine: Herodays (`v1.2.4`)
+# Herobrine: Herodays (`v1.3.0`)
 
 A four-act *Doomsday / Secret Wars*-inspired multiverse incursion RPG mod for **Minecraft Java Edition `26.4.1`** (**Fabric + Fabric API only** — zero extra library downloads!).
 
@@ -8,9 +8,15 @@ When Herobrine reaches his final heart, he cancels death, fractures the Overworl
 1. Install **Fabric Loader `0.20.1`** for Minecraft Java **`26.4.1`**.
 2. Put **both** of these in `.minecraft/mods/`:
    - **Fabric API `0.170.1+26.4.1`**
-   - **`herobrine-herodays-1.2.4.jar`** *(Fantasy `0.8.5+26.4` is already bundled inside!)*
+   - **`herobrine-herodays-1.3.0.jar`** *(Fantasy `0.8.5+26.4` is already bundled inside!)*
 
 ## Key Features
+- **Milestone 7 (`v1.3.0`) — Keyframe Anime Cutscenes, Colliding Cube Earths & Dynamic World:**
+  - **1–2 min balanced Prologue Boss Fight** (`180 HP`, fair `3.0–3.5` DMG, Phase 2 backup scouts + sky-lightning telegraph at `50%` HP).
+  - **Built-in Multi-Bone Keyframe Animator** (`CinematicPoseManager` + `PlayerModelMixin` + `IncursionHumanoidModel` — zero extra mod downloads!).
+  - **Traveler-vs-Wanderer Solo & Co-op Opening Cutscene:** charge run → Herobrine 1-hand block & knockback slide → flank dash behind him (Co-op splits left/right pincer!) → Herobrine `180°` snap-turn wave → mid-air bow jump firing real arrows (`180 → 135 HP`) → superhero landing crouch & choice!
+  - **Dark Destruction Sky + 3D Colliding Cube Earths:** two approaching Cube Earths in the North sky + two half-destroyed colliding Cube Planets with magma blast ring & debris chunks in the opposite South sky, plus the **"UNKNOWN SIGNAL" Comms Call** cutscene right after Herobrine disappears.
+  - **Dynamic Adventure World:** Upgraded landmark shrines, glowing horizon Rift Pillars above unrecruited heroes, ash/ember weather, distant sky lightning, and fractured **Rift Outposts** with guarded loot chests along routes!
 - **3D Volumetric VFX & Game-Feel (`v1.2.0` — zero extra library downloads!):**
   - Clean-room Java adaptations inspired by MIT open-source Fabric VFX patterns (`VFX-Weaver` trauma camera shake & FOV punch, `BBSVFX` crescent slash arcs & energy columns, `orbital-laser` concentric strike rings).
   - Replaced all 6 placeholder `NoopRenderer`s with real glowing 3D procedural renderers (`RiftBolt`, `RicochetShield`, `HomingMissile`, `ChaosOrb`, `RuneRing` golden hexagram mandala, `OrbitalBeam` shrinking reticle → blazing `68m` orbital laser column) via MC `26.4.1` `RenderTypes.lightning()`.
@@ -47,4 +53,4 @@ When Herobrine reaches his final heart, he cancels death, fractures the Overworl
 ```bash
 ./gradlew build
 ```
-Output jar: `build/libs/herobrine-herodays-1.2.4.jar`.
+Output jar: `build/libs/herobrine-herodays-1.3.0.jar`.

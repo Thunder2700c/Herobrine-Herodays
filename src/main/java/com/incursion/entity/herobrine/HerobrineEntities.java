@@ -31,6 +31,8 @@ public final class HerobrineEntities {
         private int finalBreathTicks = 0;
         private boolean shieldAt70Used = false;
         private boolean shieldAt35Used = false;
+        private boolean actOnePhase2Used = false;
+        private int actOneLightningWindup = 0;
 
         public HerobrinePrimeEntity(EntityType<? extends HerobrinePrimeEntity> type, Level level) {
             super(type, level);
@@ -39,16 +41,16 @@ public final class HerobrineEntities {
         }
 
         private void applyActOneBalance() {
-            // Fair 10-heart (20 HP) opening / Act I catalyst encounter
+            // Balanced 1-2 minute opening boss duel (180 HP = 90 hearts, fair 3.0-3.5 DMG vs Full Netherite!)
             var hp = this.getAttribute(Attributes.MAX_HEALTH);
-            if (hp != null) hp.setBaseValue(20.0);
+            if (hp != null) hp.setBaseValue(180.0);
             var dmg = this.getAttribute(Attributes.ATTACK_DAMAGE);
             if (dmg != null) dmg.setBaseValue(3.5);
             var arm = this.getAttribute(Attributes.ARMOR);
-            if (arm != null) arm.setBaseValue(0.0);
+            if (arm != null) arm.setBaseValue(2.0);
             var spd = this.getAttribute(Attributes.MOVEMENT_SPEED);
-            if (spd != null) spd.setBaseValue(0.26);
-            this.setHealth(20.0f);
+            if (spd != null) spd.setBaseValue(0.27);
+            this.setHealth(180.0f);
         }
 
         public boolean isOvercharged() {
@@ -130,12 +132,56 @@ public final class HerobrineEntities {
         }
 
         @Override
+        public void tick() {
+            super.tick();
+            if (!overcharged && !finalBreathTriggered && level() instanceof ServerLevel sl) {
+                // Phase 2 mini-escalation at 50% HP for a dynamic 1-2 minute fight!
+                if (!actOnePhase2Used && getHealth() <= getMaxHealth() * 0.50f && isAlive()) {
+                    actOnePhase2Used = true;
+                    for (int i = 0; i < 2; i++) {
+                        var w = new RiftWalkerEntity(ModRegistry.RIFT_WALKER, sl);
+                        w.snapTo(getX() + (i == 0 ? 4.0 : -4.0), getY(), getZ() + 2.0, 0, 0);
+                        sl.addFreshEntity(w);
+                    }
+                    sl.playSound(null, blockPosition(), SoundEvents.WARDEN_SONIC_BOOM, SoundSource.HOSTILE, 0.9f, 0.85f);
+                    for (ServerPlayer sp : sl.players()) {
+                        if (sp.distanceToSqr(this) <= 44.0 * 44.0) {
+                            ServerPlayNetworking.send(sp, new IncursionPackets.CombatSubtitlePayload(
+                                "PRIME HEROBRINE", "Enough games — rise, my scouts!", 0xFF2B5C, 45
+                            ));
+                            ServerPlayNetworking.send(sp, new IncursionPackets.VfxBurstPayload(0, (float) getX(), (float) getY() + 0.3f, (float) getZ(), 0f, 8.0f, 0xFF2B5C, 22));
+                            ServerPlayNetworking.send(sp, new IncursionPackets.ScreenShakePayload(0.6f, 12, 6.0f));
+                        }
+                    }
+                }
+                if (actOneLightningWindup > 0) {
+                    actOneLightningWindup--;
+                    double r = 4.0 * (actOneLightningWindup / 20.0);
+                    for (int a = 0; a < 12; a++) {
+                        double ang = (Math.PI * 2.0 * a) / 12.0;
+                        sl.sendParticles(ParticleTypes.SOUL_FIRE_FLAME, getX() + Math.cos(ang) * r, getY() + 0.25, getZ() + Math.sin(ang) * r, 1, 0, 0.02, 0, 0);
+                    }
+                    if (actOneLightningWindup == 0) {
+                        LightningBolt bolt = new LightningBolt(EntityTypes.LIGHTNING_BOLT, sl);
+                        bolt.snapTo(getX(), getY(), getZ());
+                        bolt.setVisualOnly(true);
+                        sl.addFreshEntity(bolt);
+                        for (LivingEntity foe : sl.getEntitiesOfClass(LivingEntity.class, getBoundingBox().inflate(4.5), e -> !(e instanceof AbstractHerobrineEntity))) {
+                            foe.hurtServer(sl, this.damageSources().magic(), 3.0f);
+                        }
+                        sl.playSound(null, blockPosition(), SoundEvents.LIGHTNING_BOLT_THUNDER, SoundSource.HOSTILE, 0.85f, 1.3f);
+                    }
+                }
+            }
+        }
+
+        @Override
         protected int performSpecialSkill(ServerLevel level, LivingEntity target) {
             int roll = random.nextInt(3);
             if (roll == 0) {
-                // True Java projectile volley: hurl 3 Rift Bolts toward target (overcharged), 1 gentle bolt in Act I
+                // True Java projectile volley: 3 Rift Bolts (overcharged), 1-2 gentle bolts in Act I
                 Vec3 dir = target.position().add(0, target.getBbHeight() * 0.5, 0).subtract(getX(), getEyeY() - 0.15, getZ()).normalize();
-                int count = overcharged ? 3 : 1;
+                int count = overcharged ? 3 : (actOnePhase2Used ? 2 : 1);
                 for (int i = 0; i < count; i++) {
                     RiftBoltEntity bolt = new RiftBoltEntity(ModRegistry.RIFT_BOLT, level, this, overcharged ? 9.5f : 3.0f);
                     double spread = (i - (count - 1) * 0.5) * 0.16;
@@ -143,17 +189,28 @@ public final class HerobrineEntities {
                     level.addFreshEntity(bolt);
                 }
                 level.playSound(null, blockPosition(), SoundEvents.WARDEN_SONIC_CHARGE, SoundSource.HOSTILE, 0.9f, 1.3f);
-                return overcharged ? 55 : 130;
+                return overcharged ? 55 : 115;
             }
             if (roll == 1) {
-                // Sky lightning barrage near target
+                if (!overcharged) {
+                    // Readable 1.0s telegraph sky-lightning ring in Prologue!
+                    actOneLightningWindup = 20;
+                    for (ServerPlayer sp : level.players()) {
+                        if (sp.distanceToSqr(this) <= 40.0 * 40.0) {
+                            ServerPlayNetworking.send(sp, new IncursionPackets.CombatSubtitlePayload(
+                                "PRIME HEROBRINE", "Lightning Ring — Dodge [V]!", 0xFF4477, 32
+                            ));
+                        }
+                    }
+                    return 135;
+                }
                 LightningBolt bolt = new LightningBolt(EntityTypes.LIGHTNING_BOLT, level);
                 bolt.snapTo(target.getX(), target.getY(), target.getZ());
                 bolt.setVisualOnly(true);
                 level.addFreshEntity(bolt);
-                target.hurtServer(level, this.damageSources().magic(), overcharged ? 11.0f : 3.0f);
+                target.hurtServer(level, this.damageSources().magic(), 11.0f);
                 level.sendParticles(ParticleTypes.REVERSE_PORTAL, target.getX(), target.getY() + 1.0, target.getZ(), 14, 0.6, 0.8, 0.6, 0.08);
-                return overcharged ? 65 : 150;
+                return 65;
             }
             // Rift blink rush
             Vec3 behind = target.position().add((random.nextDouble() - 0.5) * 4.0, 0.0, (random.nextDouble() - 0.5) * 4.0);
@@ -161,7 +218,7 @@ public final class HerobrineEntities {
             level.sendParticles(ParticleTypes.PORTAL, getX(), getY() + 1.0, getZ(), 20, 0.5, 0.6, 0.5, 0.12);
             target.hurtServer(level, this.damageSources().mobAttack(this), overcharged ? 12.0f : 3.5f);
             level.playSound(null, blockPosition(), SoundEvents.ENDER_DRAGON_GROWL, SoundSource.HOSTILE, 0.6f, 1.5f);
-            return overcharged ? 75 : 165;
+            return overcharged ? 75 : 140;
         }
     }
 

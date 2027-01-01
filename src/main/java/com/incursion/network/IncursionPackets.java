@@ -27,6 +27,7 @@ public final class IncursionPackets {
         PayloadTypeRegistry.clientboundPlay().register(VfxBurstPayload.TYPE, VfxBurstPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(ScreenShakePayload.TYPE, ScreenShakePayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(CombatSubtitlePayload.TYPE, CombatSubtitlePayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(CinematicPosePayload.TYPE, CinematicPosePayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(SquadCommandPayload.TYPE, SquadCommandPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(DodgeRollPayload.TYPE, DodgeRollPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(SanctuaryActionPayload.TYPE, SanctuaryActionPayload.CODEC);
@@ -504,6 +505,30 @@ public final class IncursionPackets {
                 buf.writeVarInt(p.durationTicks);
             },
             buf -> new CombatSubtitlePayload(buf.readUtf(40), buf.readUtf(128), buf.readInt(), buf.readVarInt())
+        );
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    /**
+     * Built-in keyframe bone animation sync (PlayerAnimator/BetterCombat-style math, zero extra mods!).
+     * poseId: 0=NONE, 1=CHARGE_RUN, 2=BLOCK_ONE_HAND, 3=KNOCKBACK_SLIDE,
+     *         4=FLANK_DASH, 5=SPIN_TURN_SLASH, 6=AIR_BOW_JUMP, 7=LAND_CROUCH
+     */
+    public record CinematicPosePayload(int entityId, int poseId, int durationTicks) implements CustomPacketPayload {
+        public static final CustomPacketPayload.Type<CinematicPosePayload> TYPE =
+            new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(MOD_ID, "cinematic_pose"));
+
+        public static final StreamCodec<RegistryFriendlyByteBuf, CinematicPosePayload> CODEC = StreamCodec.of(
+            (buf, p) -> {
+                buf.writeVarInt(p.entityId);
+                buf.writeVarInt(p.poseId);
+                buf.writeVarInt(p.durationTicks);
+            },
+            buf -> new CinematicPosePayload(buf.readVarInt(), buf.readVarInt(), buf.readVarInt())
         );
 
         @Override

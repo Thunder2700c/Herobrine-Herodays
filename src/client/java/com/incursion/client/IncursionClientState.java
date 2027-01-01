@@ -210,6 +210,7 @@ public final class IncursionClientState {
 
     public static void tickClient() {
         com.incursion.client.render.VfxBurstManager.tick();
+        com.incursion.client.render.CinematicPoseManager.tick();
         if (shakeTicks > 0) {
             shakeTicks--;
             if (shakeTicks == 0) {

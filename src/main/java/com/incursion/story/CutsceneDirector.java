@@ -1,13 +1,14 @@
 package com.incursion.story;
 
 import com.incursion.dimension.ArenaStructurePlacer;
-import com.incursion.dimension.ConvergenceDimensionManager;
 import com.incursion.entity.base.AbstractHeroEntity;
 import com.incursion.entity.herobrine.HerobrineEntities;
 import com.incursion.network.IncursionPackets;
 import com.incursion.registry.ModRegistry;
 import com.incursion.rpg.RpgManager;
 import com.incursion.state.IncursionWorldState;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -24,28 +25,54 @@ import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.LightningBolt;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.arrow.Arrow;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.SwingAnimation;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 
 /**
- * Genshin Impact-style real-time 3D Cutscene Sequencer.
- * Drives sweeping camera rails, live actor choreography (including the Full Netherite player
- * dashing in and visibly damaging Herobrine!), branching dialogue choices, and smooth handoff.
+ * Genshin Impact-style real-time 3D Cutscene Sequencer with multi-bone keyframe poses.
+ * Prologue choreography (Solo & distinct Co-op Group formations):
+ *   Beat 0: Establishing wide sweep around ruined shrine
+ *   Beat 1: Charge run -> Herobrine 1-hand block -> knockback slide
+ *   Beat 2: Traveler-vs-Wanderer flank dash behind Herobrine (Co-op splits left/right pincer!)
+ *   Beat 3: Herobrine snaps 180 deg & unleashes dark purple slash / group repulsion wave
+ *   Beat 4: Mid-air jump slow-mo -> Bow draw -> REAL Arrow volley dropping Herobrine 180 -> 135 HP!
+ *   Beat 5: Superhero landing crouch + branching Genshin dialogue choice -> 1-2 minute Boss Fight!
+ *
+ * Also includes the post-Final-Breath "UNKNOWN SIGNAL" Comms Call panning up to the
+ * colliding 3D Cube Earths in the dark destruction sky!
  */
 public final class CutsceneDirector {
+    private static final int POSE_NONE = 0;
+    private static final int POSE_CHARGE_RUN = 1;
+    private static final int POSE_BLOCK_ONE_HAND = 2;
+    private static final int POSE_KNOCKBACK_SLIDE = 3;
+    private static final int POSE_FLANK_DASH = 4;
+    private static final int POSE_SPIN_TURN_SLASH = 5;
+    private static final int POSE_AIR_BOW_JUMP = 6;
+    private static final int POSE_LAND_CROUCH = 7;
+
     private static String activeId = null;
     private static int step = 0;
     private static int stepTicks = 0;
+    private static int stepMaxTicks = 1;
     private static boolean awaitingInput = false;
     private static boolean scriptedHitAllowed = false;
     private static UUID actorHeroUuid = null;
     private static UUID focusBossUuid = null;
     private static UUID primaryPlayerUuid = null;
+    private static final List<UUID> prologueParticipants = new ArrayList<>();
+    private static boolean isCoopPrologue = false;
     private static BlockPos anchorOrigin = BlockPos.ZERO;
     private static int lastChoice = 0;
     private static Runnable onFinishCallback = null;
     private static boolean prologueDamageApplied = false;
+    private static boolean arrowsFired = false;
+    private static boolean blockTriggered = false;
 
     private CutsceneDirector() {
     }
@@ -75,140 +102,225 @@ public final class CutsceneDirector {
     }
 
     // -------------------------------------------------------------------------
-    // Prologue: Full Netherite Hero vs Prime Herobrine
+    // Prologue: Solo + Co-op Traveler-vs-Wanderer Choreography
     // -------------------------------------------------------------------------
-    public static void startPrologue(MinecraftServer server, ServerPlayer player) {
+    public static void startPrologue(MinecraftServer server, ServerPlayer initiator) {
         ServerLevel ow = server.overworld();
         IncursionWorldState ws = IncursionWorldState.get(ow);
         ws.setPrologueDone(false);
         ws.setSkyMood(1);
 
-        BlockPos raw = player.blockPosition();
+        BlockPos raw = initiator.blockPosition();
         int groundY = Math.max(66, ow.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, raw.getX(), raw.getZ()));
         BlockPos center = new BlockPos(raw.getX(), groundY, raw.getZ());
         ArenaStructurePlacer.buildPrologueShrine(ow, center);
         ws.setPrologueCenter(center);
 
-        // Clear any stray older Herobrine around the shrine before placing fresh actor
         for (HerobrineEntities.HerobrinePrimeEntity old : ow.getEntitiesOfClass(HerobrineEntities.HerobrinePrimeEntity.class, new AABB(center).inflate(48.0))) {
             old.discard();
         }
 
-        // Equip Full Netherite story gear & position player facing North (-Z)
-        StoryLockManager.equipNetheriteStoryLoadout(player);
-        double px = center.getX() + 0.5;
-        double py = center.getY() + 0.05;
-        double pz = center.getZ() + 6.5;
-        player.teleportTo(ow, px, py, pz, Set.of(), 180.0f, 0.0f, false);
+        prologueParticipants.clear();
+        for (ServerPlayer sp : server.getPlayerList().getPlayers()) {
+            StoryLockManager.equipNetheriteStoryLoadout(sp);
+            prologueParticipants.add(sp.getUUID());
+        }
+        if (prologueParticipants.isEmpty()) {
+            prologueParticipants.add(initiator.getUUID());
+        }
+        isCoopPrologue = prologueParticipants.size() >= 2;
 
-        // Spawn Prime Herobrine directly opposite facing South (+Z)
+        // Place players in formation (Solo centered, Co-op wide arc facing Herobrine!)
+        List<ServerPlayer> actors = getProloguePlayers(server);
+        for (int i = 0; i < actors.size(); i++) {
+            double ox = isCoopPrologue ? ((i - (actors.size() - 1) * 0.5) * 3.0) : 0.0;
+            double oz = isCoopPrologue ? (6.8 + Math.abs(ox) * 0.35) : 7.0;
+            actors.get(i).teleportTo(ow, center.getX() + 0.5 + ox, center.getY() + 0.05, center.getZ() + 0.5 + oz, Set.of(), 180.0f, 0.0f, false);
+        }
+
+        // Spawn Prime Herobrine opposite (180 HP = fair 1-2 minute boss fight!)
         HerobrineEntities.HerobrinePrimeEntity prime = new HerobrineEntities.HerobrinePrimeEntity(ModRegistry.HEROBRINE_PRIME, ow);
-        prime.snapTo(center.getX() + 0.5, center.getY() + 0.05, center.getZ() - 4.5, 0.0f, 0.0f);
-        prime.setLevitating(true);
+        prime.snapTo(center.getX() + 0.5, center.getY() + 0.05, center.getZ() + 0.5 - 4.0, 0.0f, 0.0f);
+        prime.setLevitating(false);
         prime.setNoGravity(true);
         ow.addFreshEntity(prime);
 
         activeId = "prologue_opening";
         step = 0;
         stepTicks = 0;
+        stepMaxTicks = 1;
         awaitingInput = false;
         prologueDamageApplied = false;
+        arrowsFired = false;
+        blockTriggered = false;
         anchorOrigin = center;
-        primaryPlayerUuid = player.getUUID();
+        primaryPlayerUuid = initiator.getUUID();
         focusBossUuid = prime.getUUID();
         actorHeroUuid = null;
         lastChoice = 0;
         onFinishCallback = () -> finishPrologue(server, ow, prime, ws);
 
-        broadcastAtmosphere(server, 1, 0.72f, 24);
-        sendPrologueStep(server, ow, prime, player);
+        broadcastAtmosphere(server, 1, 0.65f, 24);
+        sendPrologueStep(server, ow, prime);
     }
 
-    private static void sendPrologueStep(MinecraftServer server, ServerLevel ow, LivingEntity prime, ServerPlayer player) {
+    private static List<ServerPlayer> getProloguePlayers(MinecraftServer server) {
+        List<ServerPlayer> list = new ArrayList<>();
+        for (UUID id : prologueParticipants) {
+            ServerPlayer sp = server.getPlayerList().getPlayer(id);
+            if (sp != null) {
+                list.add(sp);
+            }
+        }
+        return list;
+    }
+
+    private static void sendPrologueStep(MinecraftServer server, ServerLevel ow, LivingEntity prime) {
         float cx = anchorOrigin.getX() + 0.5f;
         float cy = anchorOrigin.getY() + 0.0f;
         float cz = anchorOrigin.getZ() + 0.5f;
+        List<ServerPlayer> actors = getProloguePlayers(server);
 
         if (step == 0) {
-            // Beat 0: Wide sweeping low-angle orbit over the ruined plaza
+            // Beat 0: Wide dramatic establishing sweep
             awaitingInput = false;
-            stepTicks = 64;
+            stepTicks = stepMaxTicks = 54;
             sendFrame(server, new IncursionPackets.CutsceneFramePayload(
                 activeId, 0,
-                "NARRATOR", "PROLOGUE  •  EARTH-PRIME",
-                "Above the shattered plaza, a single silhouette tears the horizon open.",
+                "NARRATOR", isCoopPrologue ? "PROLOGUE  •  CO-OP ASSAULT" : "PROLOGUE  •  EARTH-PRIME",
+                isCoopPrologue
+                    ? "Your squad converges on the shattered shrine as Herobrine awaits."
+                    : "Above the shattered plaza, Herobrine waits in silence.",
                 0xFFD24D, "", "",
-                cx - 9.5f, cy + 3.2f, cz + 11.5f,
-                cx + 7.5f, cy + 2.5f, cz + 4.5f,
-                cx, cy + 1.6f, cz - 1.5f,
-                cx, cy + 1.8f, cz - 2.0f,
-                64, false, true, 16
+                cx - 9.8f, cy + 3.4f, cz + 12.2f,
+                cx + 7.2f, cy + 2.4f, cz + 5.2f,
+                cx, cy + 1.5f, cz - 1.0f,
+                cx, cy + 1.6f, cz - 3.2f,
+                54, false, true, 14
             ));
             ow.playSound(null, anchorOrigin, SoundEvents.WITHER_AMBIENT, SoundSource.HOSTILE, 0.9f, 0.55f);
         } else if (step == 1) {
-            // Beat 1: Sweeping over-the-shoulder action shot — Hero dashes in and SLASHES Herobrine!
+            // Beat 1: Players charge in -> Herobrine blocks with 1 hand & pushes everyone back!
             awaitingInput = false;
-            stepTicks = 50;
+            blockTriggered = false;
+            stepTicks = stepMaxTicks = 50;
+            for (ServerPlayer sp : actors) {
+                sendPose(server, sp, POSE_CHARGE_RUN, 18);
+            }
             sendFrame(server, new IncursionPackets.CutsceneFramePayload(
                 activeId, 1,
-                "EARTH-PRIME", "OPENING STRIKE",
-                "You lunge forward, Netherite blade blazing against the rift!",
-                0x38E8FF, "", "",
-                cx - 5.2f, cy + 2.2f, cz + 6.5f,
-                cx + 3.8f, cy + 1.9f, cz - 0.5f,
-                cx, cy + 1.3f, cz - 2.0f,
-                cx, cy + 1.5f, cz - 4.2f,
+                "PRIME HEROBRINE", isCoopPrologue ? "GROUP BLOCK" : "ONE-HAND BLOCK",
+                isCoopPrologue ? "All of you... at once? One hand is enough." : "Pathetic. One hand is enough.",
+                0xFF2B5C, "", "",
+                cx - 5.4f, cy + 2.0f, cz + 4.8f,
+                cx + 4.8f, cy + 1.8f, cz - 1.4f,
+                cx, cy + 1.4f, cz - 2.0f,
+                cx, cy + 1.5f, cz - 3.5f,
                 50, false, true, 0
             ));
         } else if (step == 2) {
-            // Beat 2: Dramatic low-angle close-up on Herobrine levitating & pushing player back
+            // Beat 2: Genshin Traveler-vs-Wanderer flank dash behind Herobrine!
             awaitingInput = false;
-            stepTicks = 56;
-            applyPrologueHerobrineCounter(ow, prime, player);
+            stepTicks = stepMaxTicks = 44;
+            for (ServerPlayer sp : actors) {
+                sendPose(server, sp, POSE_FLANK_DASH, 42);
+            }
             sendFrame(server, new IncursionPackets.CutsceneFramePayload(
                 activeId, 2,
-                "PRIME HEROBRINE", "GOD EMPEROR",
-                "Hmph... sharp steel.",
-                0xFF2B5C, "", "",
-                cx + 2.8f, cy + 1.2f, cz - 1.2f,
-                cx - 2.4f, cy + 2.9f, cz - 0.8f,
-                cx, cy + 2.0f, cz - 4.5f,
-                cx, cy + 2.5f, cz - 4.8f,
-                56, false, true, 0
+                "EARTH-PRIME", isCoopPrologue ? "PINCER FLANK" : "BLINK FLANK",
+                isCoopPrologue
+                    ? "Your team splits left and right, encircling Herobrine from behind!"
+                    : "You slip into a cyan speed-arc, whipping right behind his guard!",
+                0x38E8FF, "", "",
+                cx + 7.5f, cy + 3.2f, cz + 2.5f,
+                cx - 5.5f, cy + 2.4f, cz - 9.8f,
+                cx, cy + 1.5f, cz - 4.0f,
+                cx, cy + 1.5f, cz - 5.5f,
+                44, false, true, 0
             ));
+            ow.playSound(null, anchorOrigin, SoundEvents.TRIDENT_THUNDER.value(), SoundSource.PLAYERS, 0.55f, 1.9f);
         } else if (step == 3) {
-            // Beat 3: Genshin-style interactive branching dialogue choice!
-            awaitingInput = true;
-            stepTicks = 0;
+            // Beat 3: Herobrine snaps 180 deg facing behind & handles solo/group with spinning wave!
+            awaitingInput = false;
+            stepTicks = stepMaxTicks = 42;
+            prime.snapTo(cx, cy + 0.05, cz - 4.0, 180.0f, 0.0f);
+            sendPose(server, prime, POSE_SPIN_TURN_SLASH, 36);
             sendFrame(server, new IncursionPackets.CutsceneFramePayload(
                 activeId, 3,
-                "PRIME HEROBRINE", "GOD EMPEROR",
-                "You wear the dark steel of a dying world... and still you dare draw blood from me?",
-                0xFF2B5C,
-                "I'll finish this right here.",
-                "Why are you tearing the sky?",
-                cx - 3.6f, cy + 2.3f, cz + 8.0f,
-                cx - 2.2f, cy + 2.4f, cz + 6.6f,
-                cx, cy + 1.9f, cz - 3.6f,
-                cx, cy + 2.1f, cz - 4.2f,
-                120, true, true, 0
+                "PRIME HEROBRINE", isCoopPrologue ? "SWEEP THE SQUAD" : "SNAP COUNTER",
+                isCoopPrologue ? "Clever formation. Still too slow!" : "Behind me? Too slow!",
+                0xB026FF, "", "",
+                cx + 3.6f, cy + 1.4f, cz - 8.6f,
+                cx - 4.2f, cy + 2.6f, cz - 7.8f,
+                cx, cy + 1.6f, cz - 4.0f,
+                cx, cy + 1.7f, cz - 4.2f,
+                42, false, true, 0
             ));
+            ow.playSound(null, prime.blockPosition(), SoundEvents.ENDER_DRAGON_GROWL, SoundSource.HOSTILE, 1.0f, 0.7f);
+            for (ServerPlayer sp : ow.players()) {
+                ServerPlayNetworking.send(sp, new IncursionPackets.VfxBurstPayload(1, (float) prime.getX(), (float) prime.getY() + 1.2f, (float) prime.getZ(), 0f, isCoopPrologue ? 6.5f : 4.2f, 0xB026FF, 16));
+                ServerPlayNetworking.send(sp, new IncursionPackets.VfxBurstPayload(0, (float) prime.getX(), (float) prime.getY() + 0.3f, (float) prime.getZ(), 0f, isCoopPrologue ? 11.0f : 7.5f, 0xFF2B5C, 18));
+                ServerPlayNetworking.send(sp, new IncursionPackets.ScreenShakePayload(0.7f, 12, 7.0f));
+            }
         } else if (step == 4) {
-            // Beat 4: Branching reply
-            awaitingInput = true;
-            stepTicks = 0;
-            String reply = lastChoice == 0
-                ? "Bold words for a single mortal. Show me whether your blade survives the end of two Earths."
-                : "Because one Earth is a flaw. Collide them, burn the weak, and crown the survivor.";
+            // Beat 4: Mid-air jump + bow draw + REAL Arrows slamming straight into Herobrine!
+            awaitingInput = false;
+            arrowsFired = false;
+            stepTicks = stepMaxTicks = 56;
+            for (ServerPlayer sp : actors) {
+                sendPose(server, sp, POSE_AIR_BOW_JUMP, 50);
+            }
             sendFrame(server, new IncursionPackets.CutsceneFramePayload(
                 activeId, 4,
+                "EARTH-PRIME", "AERIAL VOLLEY",
+                isCoopPrologue
+                    ? "Your squad leaps skyward and unleashes a synchronized arrow barrage!"
+                    : "You vault into the air, draw your bow, and loose glowing arrows straight down!",
+                0xFFD24D, "", "",
+                cx - 4.8f, cy + 6.4f, cz - 11.8f,
+                cx + 4.4f, cy + 3.2f, cz - 0.8f,
+                cx, cy + 3.8f, cz - 8.2f,
+                cx, cy + 1.6f, cz - 4.0f,
+                56, false, true, 0
+            ));
+        } else if (step == 5) {
+            // Beat 5: Superhero landing crouch + Genshin branching choice!
+            awaitingInput = true;
+            stepTicks = stepMaxTicks = 120;
+            for (int i = 0; i < actors.size(); i++) {
+                double ox = isCoopPrologue ? ((i - (actors.size() - 1) * 0.5) * 3.0) : 0.0;
+                actors.get(i).teleportTo(ow, cx + ox, cy + 0.05, cz + 6.0, Set.of(), 180.0f, -4.0f, false);
+                sendPose(server, actors.get(i), POSE_LAND_CROUCH, 26);
+            }
+            prime.snapTo(cx, cy + 0.05, cz - 4.0, 0.0f, 0.0f);
+            sendFrame(server, new IncursionPackets.CutsceneFramePayload(
+                activeId, 5,
+                "PRIME HEROBRINE", "GOD EMPEROR",
+                "You drew blood from a god in dark steel... now let us see how long you endure.",
+                0xFF2B5C,
+                "Try blocking that again.",
+                "Why are you tearing the sky?",
+                cx - 3.6f, cy + 2.3f, cz + 8.6f,
+                cx - 2.2f, cy + 2.2f, cz + 7.2f,
+                cx, cy + 1.8f, cz - 3.6f,
+                cx, cy + 2.0f, cz - 4.0f,
+                120, true, true, 0
+            ));
+        } else if (step == 6) {
+            awaitingInput = true;
+            stepTicks = stepMaxTicks = 120;
+            String reply = lastChoice == 0
+                ? "Come, then! I will grind that Netherite to dust beneath two colliding Earths."
+                : "One Earth is a flaw. Collide them, burn the weak, and crown the survivor.";
+            sendFrame(server, new IncursionPackets.CutsceneFramePayload(
+                activeId, 6,
                 "PRIME HEROBRINE", "GOD EMPEROR",
                 reply,
                 0xFF2B5C, "", "",
-                cx + 2.2f, cy + 2.0f, cz + 5.8f,
-                cx + 3.4f, cy + 2.3f, cz + 7.2f,
-                cx, cy + 1.9f, cz - 3.8f,
-                cx, cy + 2.0f, cz - 4.2f,
+                cx + 2.6f, cy + 2.0f, cz + 6.4f,
+                cx + 3.6f, cy + 2.2f, cz + 7.6f,
+                cx, cy + 1.8f, cz - 3.6f,
+                cx, cy + 2.0f, cz - 4.0f,
                 120, true, true, 0
             ));
         } else {
@@ -216,74 +328,53 @@ public final class CutsceneDirector {
         }
     }
 
-    private static void applyPrologueHeroSlash(ServerLevel ow, LivingEntity prime, ServerPlayer player) {
-        if (prologueDamageApplied) {
+    private static void firePrologueArrowVolley(ServerLevel ow, LivingEntity prime, List<ServerPlayer> actors) {
+        if (arrowsFired) {
             return;
         }
+        arrowsFired = true;
+        int arrowsPerPlayer = isCoopPrologue ? 2 : 3;
+        for (ServerPlayer sp : actors) {
+            sp.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, true);
+            for (int a = 0; a < arrowsPerPlayer; a++) {
+                Arrow arrow = new Arrow(ow, sp, new ItemStack(Items.ARROW), new ItemStack(Items.BOW));
+                arrow.setPos(sp.getX() + (a - 1) * 0.35, sp.getEyeY(), sp.getZ());
+                Vec3 dir = prime.position().add(0, 1.2, 0).subtract(arrow.position()).normalize();
+                arrow.shoot(dir.x, dir.y, dir.z, 2.6f, 2.0f);
+                arrow.setBaseDamage(0.0); // Scripted damage below ensures exact crisp 180 -> 135 HP!
+                ow.addFreshEntity(arrow);
+            }
+        }
+        ow.playSound(null, anchorOrigin, SoundEvents.ARROW_SHOOT, SoundSource.PLAYERS, 1.3f, 0.9f);
+
+        // Apply real hurt flash + exact drop to 75% HP (180 -> 135 HP for a full 1-2 minute fight!)
         prologueDamageApplied = true;
-        double cx = anchorOrigin.getX() + 0.5;
-        double cy = anchorOrigin.getY() + 0.05;
-        double cz = anchorOrigin.getZ() + 0.5;
-
-        // Place Netherite hero cleanly right in front of Herobrine and swing sword
-        player.teleportTo(ow, cx, cy, cz - 2.2, Set.of(), 180.0f, -6.0f, false);
-        player.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, true);
-
-        // Apply REAL visible hurt flash + knockback + scripted opening damage (10 hearts -> 7 hearts!)
         scriptedHitAllowed = true;
         try {
-            prime.hurtServer(ow, ow.damageSources().playerAttack(player), 4.0f);
-            float woundedHp = Math.min(14.0f, prime.getMaxHealth() * 0.70f);
+            ServerPlayer lead = actors.isEmpty() ? null : actors.get(0);
+            prime.hurtServer(ow, lead != null ? ow.damageSources().playerAttack(lead) : ow.damageSources().magic(), 8.0f);
+            float woundedHp = Math.min(135.0f, prime.getMaxHealth() * 0.75f);
             if (prime.getHealth() > woundedHp) {
                 prime.setHealth(woundedHp);
             }
         } finally {
             scriptedHitAllowed = false;
         }
-
-        ow.sendParticles(ParticleTypes.SWEEP_ATTACK, prime.getX(), prime.getY() + 1.15, prime.getZ() + 0.4, 3, 0.25, 0.15, 0.25, 0.0);
-        ow.sendParticles(ParticleTypes.CRIT, prime.getX(), prime.getY() + 1.2, prime.getZ(), 26, 0.55, 0.65, 0.55, 0.28);
-        ow.sendParticles(ParticleTypes.END_ROD, prime.getX(), prime.getY() + 1.2, prime.getZ(), 18, 0.45, 0.55, 0.45, 0.14);
-        ow.playSound(null, prime.blockPosition(), SoundEvents.PLAYER_ATTACK_CRIT, SoundSource.PLAYERS, 1.4f, 0.85f);
-        ow.playSound(null, prime.blockPosition(), SoundEvents.WARDEN_SONIC_BOOM, SoundSource.HOSTILE, 0.7f, 1.35f);
+        ow.sendParticles(ParticleTypes.CRIT, prime.getX(), prime.getY() + 1.2, prime.getZ(), 28, 0.6, 0.7, 0.6, 0.3);
+        ow.sendParticles(ParticleTypes.END_ROD, prime.getX(), prime.getY() + 1.2, prime.getZ(), 18, 0.5, 0.6, 0.5, 0.14);
+        ow.playSound(null, prime.blockPosition(), SoundEvents.PLAYER_ATTACK_CRIT, SoundSource.PLAYERS, 1.4f, 0.9f);
         for (ServerPlayer sp : ow.players()) {
-            ServerPlayNetworking.send(sp, new IncursionPackets.VisualPulsePayload(0xFFFFFF, 10));
-            ServerPlayNetworking.send(sp, new IncursionPackets.VfxBurstPayload(1, (float) prime.getX(), (float) prime.getY() + 1.2f, (float) prime.getZ() + 0.5f, 180.0f, 3.8f, 0x38E8FF, 14));
-            ServerPlayNetworking.send(sp, new IncursionPackets.VfxBurstPayload(0, (float) prime.getX(), (float) prime.getY() + 0.25f, (float) prime.getZ(), 0f, 6.2f, 0xFFD24D, 18));
-            ServerPlayNetworking.send(sp, new IncursionPackets.ScreenShakePayload(0.95f, 14, 12.0f));
-        }
-    }
-
-    private static void applyPrologueHerobrineCounter(ServerLevel ow, LivingEntity prime, ServerPlayer player) {
-        double cx = anchorOrigin.getX() + 0.5;
-        double cy = anchorOrigin.getY() + 0.05;
-        double cz = anchorOrigin.getZ() + 0.5;
-
-        // Visual lightning + radial pushback putting player back into fighting stance at +6.0
-        LightningBolt bolt = new LightningBolt(EntityTypes.LIGHTNING_BOLT, ow);
-        bolt.snapTo(prime.getX(), prime.getY(), prime.getZ());
-        bolt.setVisualOnly(true);
-        ow.addFreshEntity(bolt);
-
-        ow.sendParticles(ParticleTypes.REVERSE_PORTAL, prime.getX(), prime.getY() + 1.4, prime.getZ(), 32, 0.8, 1.0, 0.8, 0.18);
-        ow.sendParticles(ParticleTypes.EXPLOSION, cx, cy + 1.0, cz - 2.0, 3, 0.9, 0.6, 0.9, 0.05);
-        ow.playSound(null, prime.blockPosition(), SoundEvents.ENDER_DRAGON_GROWL, SoundSource.HOSTILE, 1.2f, 0.6f);
-
-        player.teleportTo(ow, cx, cy, cz + 5.8, Set.of(), 180.0f, -4.0f, false);
-        for (ServerPlayer sp : ow.players()) {
-            ServerPlayNetworking.send(sp, new IncursionPackets.VisualPulsePayload(0xFF1F4E, 14));
-            ServerPlayNetworking.send(sp, new IncursionPackets.VfxBurstPayload(0, (float) prime.getX(), (float) prime.getY() + 0.3f, (float) prime.getZ(), 0f, 8.5f, 0xFF2B5C, 22));
-            ServerPlayNetworking.send(sp, new IncursionPackets.VfxBurstPayload(3, (float) prime.getX(), (float) prime.getY() + 10.0f, (float) prime.getZ(), 0f, 14.0f, 0xB026FF, 45));
-            ServerPlayNetworking.send(sp, new IncursionPackets.ScreenShakePayload(0.85f, 16, 8.0f));
+            ServerPlayNetworking.send(sp, new IncursionPackets.VisualPulsePayload(0xFFFFFF, 8));
+            ServerPlayNetworking.send(sp, new IncursionPackets.VfxBurstPayload(0, (float) prime.getX(), (float) prime.getY() + 0.35f, (float) prime.getZ(), 0f, 6.8f, 0xFFD24D, 18));
+            ServerPlayNetworking.send(sp, new IncursionPackets.ScreenShakePayload(0.85f, 12, 11.0f));
         }
     }
 
     private static void finishPrologue(MinecraftServer server, ServerLevel ow, LivingEntity prime, IncursionWorldState ws) {
         ws.setPrologueDone(true);
-        // Ensure Skip still wounds Herobrine and positions player cleanly!
         if (prime != null && prime.isAlive()) {
             if (!prologueDamageApplied) {
-                float woundedHp = Math.min(14.0f, prime.getMaxHealth() * 0.70f);
+                float woundedHp = Math.min(135.0f, prime.getMaxHealth() * 0.75f);
                 if (prime.getHealth() > woundedHp) {
                     prime.setHealth(woundedHp);
                 }
@@ -291,14 +382,53 @@ public final class CutsceneDirector {
             if (prime instanceof HerobrineEntities.HerobrinePrimeEntity p) {
                 p.setLevitating(false);
                 p.setNoGravity(false);
-                p.snapTo(anchorOrigin.getX() + 0.5, anchorOrigin.getY() + 0.05, anchorOrigin.getZ() - 4.5, 0.0f, 0.0f);
+                p.snapTo(anchorOrigin.getX() + 0.5, anchorOrigin.getY() + 0.05, anchorOrigin.getZ() + 0.5 - 4.0, 0.0f, 0.0f);
                 ServerPlayer sp = primaryPlayerUuid == null ? null : server.getPlayerList().getPlayer(primaryPlayerUuid);
                 if (sp != null) {
                     p.setTarget(sp);
                 }
             }
         }
-        RpgManager.sendBossBanner(server, "PRIME HEROBRINE", "BREAK HIS FINAL BREATH  •  [V] DODGE-ROLL", 0xFF2B5C, 80);
+        RpgManager.sendBossBanner(server, "PRIME HEROBRINE", "1–2 MIN DUEL  •  [V] DODGE-ROLL", 0xFF2B5C, 85);
+    }
+
+    // -------------------------------------------------------------------------
+    // Post-Final-Breath "Someone Calls Us" Comms Cutscene (pans up to Cube Earths!)
+    // -------------------------------------------------------------------------
+    public static void startCommsCallCutscene(MinecraftServer server, BlockPos anchorPos) {
+        ServerLevel ow = server.overworld();
+        if (ow.players().isEmpty()) {
+            return;
+        }
+        ServerPlayer lead = ow.players().get(0);
+        float px = (float) lead.getX();
+        float py = (float) lead.getY();
+        float pz = (float) lead.getZ();
+
+        activeId = "comms_call";
+        step = 0;
+        stepTicks = 0;
+        stepMaxTicks = 120;
+        awaitingInput = true;
+        focusBossUuid = null;
+        actorHeroUuid = null;
+        anchorOrigin = anchorPos;
+        onFinishCallback = null;
+
+        ow.playSound(null, lead.blockPosition(), SoundEvents.BEACON_ACTIVATE, SoundSource.PLAYERS, 1.0f, 1.35f);
+        sendFrame(server, new IncursionPackets.CutsceneFramePayload(
+            activeId, 0,
+            "UNKNOWN SIGNAL", "EARTH-PRIME DISPATCH  •  COMMS LINK",
+            "Can you hear me?! Look up — TWO CUBE EARTHS are colliding! The Incursion has started! Use the Distress Beacon I sent to find our heroes before everything dies!",
+            0x38E8FF,
+            "Who is this?",
+            "I'm finding them now.",
+            px, py + 2.2f, pz + 6.0f,
+            px + 3.0f, py + 3.2f, pz + 4.5f,
+            px, py + 26.0f, pz - 48.0f,
+            px, py + 34.0f, pz + 48.0f,
+            120, true, true, 12
+        ));
     }
 
     // -------------------------------------------------------------------------
@@ -311,6 +441,7 @@ public final class CutsceneDirector {
         activeId = "final_breath";
         step = 0;
         stepTicks = 0;
+        stepMaxTicks = 80;
         awaitingInput = false;
         focusBossUuid = herobrine.getUUID();
         actorHeroUuid = null;
@@ -359,6 +490,7 @@ public final class CutsceneDirector {
         activeId = "recruit_" + heroIndex;
         step = 0;
         stepTicks = 0;
+        stepMaxTicks = 90;
         awaitingInput = true;
         actorHeroUuid = hero.getUUID();
         focusBossUuid = null;
@@ -386,6 +518,7 @@ public final class CutsceneDirector {
         activeId = "clash_intro";
         step = 0;
         stepTicks = 0;
+        stepMaxTicks = 64;
         awaitingInput = false;
         focusBossUuid = null;
         actorHeroUuid = null;
@@ -398,7 +531,7 @@ public final class CutsceneDirector {
         float y = ArenaStructurePlacer.ARENA_Y;
         if (step == 0) {
             awaitingInput = false;
-            stepTicks = 64;
+            stepTicks = stepMaxTicks = 64;
             sendFrame(server, new IncursionPackets.CutsceneFramePayload(
                 activeId, 0,
                 "NARRATOR", "ISSUE #3: BATTLEWORLD",
@@ -412,7 +545,7 @@ public final class CutsceneDirector {
             ));
         } else if (step == 1) {
             awaitingInput = true;
-            stepTicks = 0;
+            stepTicks = stepMaxTicks = 120;
             sendFrame(server, new IncursionPackets.CutsceneFramePayload(
                 activeId, 1,
                 "IRON SOVEREIGN", "EARTH-B RIVAL LEADER",
@@ -434,7 +567,7 @@ public final class CutsceneDirector {
     public static void startMegawarReveal(MinecraftServer server, ServerLevel conv) {
         activeId = "megawar_reveal";
         step = 0;
-        stepTicks = 76;
+        stepTicks = stepMaxTicks = 76;
         awaitingInput = false;
         focusBossUuid = null;
         actorHeroUuid = null;
@@ -458,7 +591,7 @@ public final class CutsceneDirector {
     public static void startEpilogueVictory(MinecraftServer server, ServerLevel conv, Runnable afterEpilogue) {
         activeId = "epilogue_victory";
         step = 0;
-        stepTicks = 0;
+        stepTicks = stepMaxTicks = 130;
         awaitingInput = true;
         focusBossUuid = null;
         actorHeroUuid = null;
@@ -487,36 +620,95 @@ public final class CutsceneDirector {
     }
 
     // -------------------------------------------------------------------------
-    // Tick & Networking
+    // Real-time Choreography Tick & Networking
     // -------------------------------------------------------------------------
     public static void tick(MinecraftServer server) {
         if (activeId == null) {
             return;
         }
-        // Choreographed live actor motion during Prologue Beat 1 (Dash-In + Slash!)
-        if ("prologue_opening".equals(activeId) && step == 1) {
-            ServerPlayer player = primaryPlayerUuid == null ? null : server.getPlayerList().getPlayer(primaryPlayerUuid);
-            LivingEntity prime = findFocusBoss(server);
-            if (player != null && prime != null && player.level() instanceof ServerLevel ow) {
-                int elapsed = 50 - stepTicks;
-                if (elapsed <= 18) {
-                    double t = elapsed / 18.0;
-                    double cx = anchorOrigin.getX() + 0.5;
-                    double cy = anchorOrigin.getY() + 0.05;
-                    double cz = anchorOrigin.getZ() + 0.5;
-                    double pz = (cz + 6.5) + ((cz - 2.2) - (cz + 6.5)) * t;
-                    player.teleportTo(ow, cx, cy, pz, Set.of(), 180.0f, -3.0f, false);
-                    ow.sendParticles(ParticleTypes.CLOUD, cx, cy + 0.25, pz + 0.3, 2, 0.15, 0.05, 0.15, 0.02);
-                } else if (elapsed == 19) {
-                    applyPrologueHeroSlash(ow, prime, player);
-                }
-            }
+        if ("prologue_opening".equals(activeId)) {
+            tickPrologueChoreography(server);
         }
-
         if (!awaitingInput && stepTicks > 0) {
             stepTicks--;
             if (stepTicks == 0) {
                 advance(server);
+            }
+        }
+    }
+
+    private static void tickPrologueChoreography(MinecraftServer server) {
+        ServerLevel ow = server.overworld();
+        LivingEntity prime = findFocusBoss(server);
+        if (prime == null) {
+            return;
+        }
+        List<ServerPlayer> actors = getProloguePlayers(server);
+        double cx = anchorOrigin.getX() + 0.5;
+        double cy = anchorOrigin.getY() + 0.05;
+        double cz = anchorOrigin.getZ() + 0.5;
+        int elapsed = stepMaxTicks - stepTicks;
+
+        if (step == 1) {
+            // Sprint -> 1-hand block -> knockback slide!
+            if (elapsed <= 16) {
+                double t = elapsed / 16.0;
+                for (int i = 0; i < actors.size(); i++) {
+                    double ox = isCoopPrologue ? ((i - (actors.size() - 1) * 0.5) * 2.2) : 0.0;
+                    double pz = (cz + 6.8) + ((cz - 2.3) - (cz + 6.8)) * t;
+                    actors.get(i).teleportTo(ow, cx + ox, cy, pz, Set.of(), 180.0f, -4.0f, false);
+                    ow.sendParticles(ParticleTypes.CLOUD, cx + ox, cy + 0.2, pz + 0.3, 1, 0.1, 0.05, 0.1, 0.01);
+                }
+            } else if (!blockTriggered) {
+                blockTriggered = true;
+                sendPose(server, prime, POSE_BLOCK_ONE_HAND, 34);
+                for (ServerPlayer sp : actors) {
+                    sp.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, true);
+                    sendPose(server, sp, POSE_KNOCKBACK_SLIDE, 30);
+                }
+                ow.playSound(null, prime.blockPosition(), SoundEvents.SHIELD_BLOCK.value(), SoundSource.HOSTILE, 1.5f, 0.65f);
+                ow.sendParticles(ParticleTypes.EXPLOSION, cx, cy + 1.2, cz - 2.8, 3, 0.6, 0.5, 0.6, 0.04);
+                for (ServerPlayer sp : ow.players()) {
+                    ServerPlayNetworking.send(sp, new IncursionPackets.VfxBurstPayload(0, (float) cx, (float) cy + 1.1f, (float) (cz - 2.8), 0f, 5.8f, 0xFFFFFF, 16));
+                    ServerPlayNetworking.send(sp, new IncursionPackets.ScreenShakePayload(0.8f, 12, 8.5f));
+                }
+            } else {
+                // Slide backward across stone!
+                double t = Math.min(1.0, (elapsed - 16) / 24.0);
+                for (int i = 0; i < actors.size(); i++) {
+                    double ox = isCoopPrologue ? ((i - (actors.size() - 1) * 0.5) * 2.8) : 0.0;
+                    double pz = (cz - 2.3) + ((cz + 4.4) - (cz - 2.3)) * (1.0 - (1.0 - t) * (1.0 - t));
+                    actors.get(i).teleportTo(ow, cx + ox, cy, pz, Set.of(), 180.0f, -6.0f, false);
+                    ow.sendParticles(ParticleTypes.CAMPFIRE_COSY_SMOKE, cx + ox, cy + 0.1, pz, 1, 0.15, 0.05, 0.15, 0.01);
+                }
+            }
+        } else if (step == 2) {
+            // Genshin Traveler vs Wanderer flank curve behind Herobrine!
+            double t = Math.min(1.0, elapsed / 38.0);
+            for (int i = 0; i < actors.size(); i++) {
+                double side = isCoopPrologue ? (i % 2 == 0 ? 1.0 : -1.0) : 1.0;
+                double ang = (Math.PI * 0.05) + (Math.PI * 0.90) * t;
+                double rx = Math.sin(ang) * 5.2 * side;
+                double rz = Math.cos(ang) * 6.0;
+                double tx = cx + rx;
+                double tz = (cz - 4.0) + rz;
+                float faceYaw = (float) Math.toDegrees(Math.atan2(-(cx - tx), (cz - 4.0) - tz));
+                actors.get(i).teleportTo(ow, tx, cy + (Math.sin(t * Math.PI) * 0.6), tz, Set.of(), faceYaw, 0.0f, false);
+                ow.sendParticles(ParticleTypes.END_ROD, tx, cy + 0.9, tz, 2, 0.1, 0.2, 0.1, 0.02);
+            }
+        } else if (step == 4) {
+            // Jump high into the air + slow-mo bow draw + arrow barrage!
+            double t = Math.min(1.0, elapsed / 44.0);
+            double height = Math.sin(t * Math.PI) * 4.2 + 0.4;
+            for (int i = 0; i < actors.size(); i++) {
+                double ox = isCoopPrologue ? ((i - (actors.size() - 1) * 0.5) * 3.6) : 0.0;
+                double tx = cx + ox;
+                double tz = cz - 8.2;
+                float faceYaw = (float) Math.toDegrees(Math.atan2(-(cx - tx), (cz - 4.0) - tz));
+                actors.get(i).teleportTo(ow, tx, cy + height, tz, Set.of(), faceYaw, 28.0f, false);
+            }
+            if (elapsed == 22) {
+                firePrologueArrowVolley(ow, prime, actors);
             }
         }
     }
@@ -527,7 +719,6 @@ public final class CutsceneDirector {
         }
         MinecraftServer server = sender.level().getServer();
         if (action == 2) {
-            // Skip cutscene cleanly
             endCurrentCutscene(server);
             return;
         }
@@ -543,10 +734,9 @@ public final class CutsceneDirector {
     private static void advance(MinecraftServer server) {
         step++;
         if ("prologue_opening".equals(activeId)) {
-            ServerPlayer player = primaryPlayerUuid == null ? null : server.getPlayerList().getPlayer(primaryPlayerUuid);
             LivingEntity prime = findFocusBoss(server);
-            if (player != null && prime != null) {
-                sendPrologueStep(server, server.overworld(), prime, player);
+            if (prime != null) {
+                sendPrologueStep(server, server.overworld(), prime);
             } else {
                 endCurrentCutscene(server);
             }
@@ -572,6 +762,7 @@ public final class CutsceneDirector {
         var endPkt = new IncursionPackets.CutsceneEndPayload(finished, 14);
         for (ServerPlayer sp : server.getPlayerList().getPlayers()) {
             ServerPlayNetworking.send(sp, endPkt);
+            sendPose(server, sp, POSE_NONE, 0);
         }
         if (cb != null) {
             cb.run();
@@ -590,6 +781,13 @@ public final class CutsceneDirector {
             }
         }
         return null;
+    }
+
+    private static void sendPose(MinecraftServer server, Entity entity, int poseId, int durationTicks) {
+        var pkt = new IncursionPackets.CinematicPosePayload(entity.getId(), poseId, durationTicks);
+        for (ServerPlayer sp : server.getPlayerList().getPlayers()) {
+            ServerPlayNetworking.send(sp, pkt);
+        }
     }
 
     private static void sendFrame(MinecraftServer server, IncursionPackets.CutsceneFramePayload payload) {

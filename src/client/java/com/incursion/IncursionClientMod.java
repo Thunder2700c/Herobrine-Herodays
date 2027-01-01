@@ -2,6 +2,8 @@ package com.incursion;
 
 import com.incursion.client.IncursionClientState;
 import com.incursion.client.hud.IncursionHudOverlay;
+import com.incursion.client.render.CinematicPoseManager;
+import com.incursion.client.render.CubePlanetSkyRenderer;
 import com.incursion.client.render.IncursionHumanoidRenderer;
 import com.incursion.client.render.VfxBurstManager;
 import com.incursion.client.render.VfxRenderers;
@@ -61,9 +63,10 @@ public class IncursionClientMod implements ClientModInitializer {
         registerCustomRenderer(ModRegistry.RUNE_RING, VfxRenderers.RuneRingRenderer::new);
         registerCustomRenderer(ModRegistry.ORBITAL_BEAM, VfxRenderers.OrbitalBeamRenderer::new);
 
-        LevelRenderEvents.COLLECT_SUBMITS.register(ctx ->
-            VfxBurstManager.submitWorldBursts(ctx.poseStack(), ctx.submitNodeCollector(), ctx.levelState().cameraRenderState.pos)
-        );
+        LevelRenderEvents.COLLECT_SUBMITS.register(ctx -> {
+            CubePlanetSkyRenderer.submitSkyPlanets(ctx.poseStack(), ctx.submitNodeCollector());
+            VfxBurstManager.submitWorldBursts(ctx.poseStack(), ctx.submitNodeCollector(), ctx.levelState().cameraRenderState.pos);
+        });
 
         // Souls-like Dodge-Roll / Rift-Dash keybind [V]
         KeyMapping dodgeKey = KeyMappingHelper.registerKeyMapping(
@@ -128,6 +131,9 @@ public class IncursionClientMod implements ClientModInitializer {
         );
         ClientPlayNetworking.registerGlobalReceiver(IncursionPackets.CombatSubtitlePayload.TYPE, (payload, ctx) ->
             ctx.client().execute(() -> IncursionClientState.showCombatSubtitle(payload))
+        );
+        ClientPlayNetworking.registerGlobalReceiver(IncursionPackets.CinematicPosePayload.TYPE, (payload, ctx) ->
+            ctx.client().execute(() -> CinematicPoseManager.setPose(payload.entityId(), payload.poseId(), payload.durationTicks()))
         );
 
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(IncursionMod.MOD_ID, "hud"), new IncursionHudOverlay());

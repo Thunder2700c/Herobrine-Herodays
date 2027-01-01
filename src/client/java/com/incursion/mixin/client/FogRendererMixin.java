@@ -41,10 +41,10 @@ public abstract class FogRendererMixin {
         float envStartFactor = 1.0f;
         float envEndFactor = 1.0f;
         if (mood == 1) {
-            // Issue #1: Crimson-violet Final Incursion horizon
-            tr = 0.44f; tg = 0.06f; tb = 0.19f;
-            envStartFactor = 0.28f;
-            envEndFactor = 0.72f;
+            // Issue #1: Dark apocalyptic destruction atmosphere (charcoal-crimson ash fog!)
+            tr = 0.14f; tg = 0.025f; tb = 0.07f;
+            envStartFactor = 0.22f;
+            envEndFactor = 0.62f;
             data.shouldCreateBossFog = true;
         } else if (mood == 2) {
             // Issue #3: Colliding cyan-violet Earth-B Rift

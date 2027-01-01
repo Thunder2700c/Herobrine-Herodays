@@ -48,6 +48,7 @@ public class IncursionHumanoidRenderer<T extends Mob> extends HumanoidMobRendere
     @Override
     public void extractRenderState(T entity, IncursionHumanoidRenderState state, float partialTick) {
         super.extractRenderState(entity, state, partialTick);
+        state.entityId = entity.getId();
         state.isLevitating = false;
         state.isFlying = false;
         state.isKneeling = false;

@@ -73,5 +73,7 @@ public class IncursionHumanoidModel extends HumanoidModel<IncursionHumanoidRende
             this.rightArm.yRot = -0.25f;
             this.body.yRot = -0.22f * swing;
         }
+        // Keyframe cutscene animation override (1-hand block, snap-turn slash, etc.)
+        CinematicPoseManager.applyToModel(this, state.entityId, t);
     }
 }

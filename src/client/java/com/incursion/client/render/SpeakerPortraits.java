@@ -73,6 +73,13 @@ public final class SpeakerPortraits {
 
     /** Renders a framed pixel-art face portrait (+ outer hat layer for 64x64 skins). */
     public static boolean drawPortrait(GuiGraphicsExtractor g, String speaker, int x, int y, int size, int borderArgb) {
+        if (speaker != null && (speaker.toUpperCase().contains("UNKNOWN") || speaker.toUpperCase().contains("DISPATCH") || speaker.toUpperCase().contains("COMMS"))) {
+            Identifier comms = Identifier.fromNamespaceAndPath("incursion", "textures/gui/comms_portrait.png");
+            g.fill(x - 2, y - 2, x + size + 2, y + size + 2, 0xE60B0712);
+            g.outline(x - 2, y - 2, size + 4, size + 4, borderArgb);
+            g.blit(comms, x, y, x + size, y + size, 0f, 1f, 0f, 1f);
+            return true;
+        }
         Identifier tex = textureForSpeaker(speaker);
         if (tex == null) {
             return false;

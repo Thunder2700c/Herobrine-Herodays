@@ -12,6 +12,7 @@ import com.incursion.registry.ModRegistry;
 import com.incursion.rpg.RpgManager;
 import com.incursion.story.CutsceneDirector;
 import com.incursion.story.StoryLockManager;
+import com.incursion.story.WorldEventDirector;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -61,6 +62,7 @@ public class IncursionMod implements ModInitializer {
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             StoryLockManager.tick(server);
             CutsceneDirector.tick(server);
+            WorldEventDirector.tick(server);
             RpgManager.tick(server);
             IncursionTickHandler.tick(server);
         });

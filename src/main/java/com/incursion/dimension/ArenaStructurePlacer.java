@@ -132,7 +132,7 @@ public final class ArenaStructurePlacer {
         overworld.setBlock(anchorPos, ModRegistry.INCURSION_ANCHOR.defaultBlockState(), Block.UPDATE_ALL);
     }
 
-    /** Places a compact thematic Signal Site shrine for Act II hero recruitment. */
+    /** Places a distinct mini-dungeon landmark shrine for each Act II Earth-Prime hero. */
     public static void buildSignalSite(ServerLevel overworld, BlockPos sitePos, int heroIndex) {
         BlockState floor = switch (heroIndex) {
             case 0 -> Blocks.POLISHED_DIORITE.defaultBlockState();
@@ -146,28 +146,93 @@ public final class ArenaStructurePlacer {
             case 2 -> Blocks.SEA_LANTERN.defaultBlockState();
             default -> Blocks.EMERALD_BLOCK.defaultBlockState();
         };
-        for (int dx = -4; dx <= 4; dx++) {
-            for (int dz = -4; dz <= 4; dz++) {
-                if (dx * dx + dz * dz <= 20) {
-                    overworld.setBlock(sitePos.offset(dx, -1, dz), (Math.abs(dx) + Math.abs(dz)) % 4 == 0 ? accent : floor, Block.UPDATE_ALL);
-                    for (int y = 0; y <= 3; y++) {
+        BlockState wall = switch (heroIndex) {
+            case 0 -> Blocks.STONE_BRICKS.defaultBlockState();
+            case 1 -> Blocks.IRON_BLOCK.defaultBlockState();
+            case 2 -> Blocks.PURPUR_PILLAR.defaultBlockState();
+            default -> Blocks.DEEPSLATE_BRICKS.defaultBlockState();
+        };
+        int r = 7;
+        for (int dx = -r; dx <= r; dx++) {
+            for (int dz = -r; dz <= r; dz++) {
+                double d = Math.sqrt(dx * dx + dz * dz);
+                if (d <= r + 0.2) {
+                    overworld.setBlock(sitePos.offset(dx, -1, dz), ((Math.abs(dx) + Math.abs(dz)) % 4 == 0 ? accent : floor), Block.UPDATE_ALL);
+                    for (int y = 0; y <= 6; y++) {
                         overworld.setBlock(sitePos.offset(dx, y, dz), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+                    }
+                    // Battlement walls / sunken arena rim
+                    if (d >= r - 1.0 && Math.abs(dx) > 2 && Math.abs(dz) > 2) {
+                        int h = (heroIndex == 0 ? 3 : 2);
+                        for (int y = 0; y < h; y++) {
+                            overworld.setBlock(sitePos.offset(dx, y, dz), wall, Block.UPDATE_ALL);
+                        }
                     }
                 }
             }
         }
+        // 4 dramatic landmark corner towers with glowing beacons/lanterns!
+        int[][] corners = {{-5, -5}, {5, -5}, {-5, 5}, {5, 5}};
+        for (int[] c : corners) {
+            int th = heroIndex == 2 ? 7 : 5;
+            for (int y = 0; y < th; y++) {
+                if (heroIndex == 2 && y == 2) {
+                    continue; // floating sanctum pillar!
+                }
+                overworld.setBlock(sitePos.offset(c[0], y, c[1]), y == th - 1 ? Blocks.SEA_LANTERN.defaultBlockState() : wall, Block.UPDATE_ALL);
+            }
+        }
         overworld.setBlock(sitePos.offset(0, 0, 0), accent, Block.UPDATE_ALL);
         if (heroIndex == 1) {
-            // Apex MK: real interactive Redstone Arc Relay
+            // Apex MK: crashed reactor lab with glowing Arc Relay
             overworld.setBlock(sitePos.offset(0, 1, 0), ModRegistry.ARC_RELAY.defaultBlockState(), Block.UPDATE_ALL);
+            overworld.setBlock(sitePos.offset(2, 0, 0), Blocks.SEA_LANTERN.defaultBlockState(), Block.UPDATE_ALL);
+            overworld.setBlock(sitePos.offset(-2, 0, 0), Blocks.SEA_LANTERN.defaultBlockState(), Block.UPDATE_ALL);
         } else if (heroIndex == 2) {
-            // Astral Warden: 3 real Stasis Lock crystal blocks to shatter
+            // Astral Warden: floating sanctum + 3 Stasis Lock crystal blocks to shatter
             overworld.setBlock(sitePos.offset(0, 1, 0), Blocks.BEACON.defaultBlockState(), Block.UPDATE_ALL);
             overworld.setBlock(sitePos.offset(3, 1, 0), ModRegistry.STASIS_LOCK.defaultBlockState(), Block.UPDATE_ALL);
             overworld.setBlock(sitePos.offset(-2, 1, 3), ModRegistry.STASIS_LOCK.defaultBlockState(), Block.UPDATE_ALL);
             overworld.setBlock(sitePos.offset(-2, 1, -3), ModRegistry.STASIS_LOCK.defaultBlockState(), Block.UPDATE_ALL);
         } else {
             overworld.setBlock(sitePos.offset(0, 1, 0), Blocks.BEACON.defaultBlockState(), Block.UPDATE_ALL);
+        }
+    }
+
+    /** Dynamic Adventure World: fractured crying-obsidian Rift Outpost with loot chest along hero routes! */
+    public static void buildRiftOutpost(ServerLevel overworld, BlockPos pos) {
+        BlockState obs = Blocks.CRYING_OBSIDIAN.defaultBlockState();
+        BlockState magma = Blocks.MAGMA_BLOCK.defaultBlockState();
+        BlockState ds = Blocks.DEEPSLATE_TILES.defaultBlockState();
+
+        for (int dx = -3; dx <= 3; dx++) {
+            for (int dz = -3; dz <= 3; dz++) {
+                double d = Math.sqrt(dx * dx + dz * dz);
+                if (d <= 3.3) {
+                    BlockState ground = (dx == 0 || dz == 0) ? magma : ((Math.abs(dx) + Math.abs(dz)) % 2 == 0 ? obs : ds);
+                    overworld.setBlock(pos.offset(dx, -1, dz), ground, Block.UPDATE_ALL);
+                    for (int y = 0; y <= 4; y++) {
+                        overworld.setBlock(pos.offset(dx, y, dz), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+                    }
+                }
+            }
+        }
+        // Jagged obsidian spikes framing the outpost
+        int[][] spikes = {{-3, -2}, {3, 2}, {-2, 3}};
+        for (int[] s : spikes) {
+            for (int y = 0; y <= 3; y++) {
+                overworld.setBlock(pos.offset(s[0], y, s[1]), y == 3 ? Blocks.SOUL_LANTERN.defaultBlockState() : obs, Block.UPDATE_ALL);
+            }
+        }
+        // Reward chest inside outpost
+        BlockPos chestPos = pos.offset(0, 0, 0);
+        overworld.setBlock(chestPos, Blocks.CHEST.defaultBlockState(), Block.UPDATE_ALL);
+        if (overworld.getBlockEntity(chestPos) instanceof net.minecraft.world.level.block.entity.ChestBlockEntity chest) {
+            chest.setItem(0, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.GOLDEN_APPLE, 3));
+            chest.setItem(1, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.REDSTONE, 6));
+            chest.setItem(2, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.ARROW, 16));
+            chest.setItem(3, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.COOKED_BEEF, 8));
+            chest.setItem(4, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.DIAMOND, 2));
         }
     }
 

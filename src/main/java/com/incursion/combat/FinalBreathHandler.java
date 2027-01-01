@@ -217,15 +217,10 @@ public final class FinalBreathHandler {
             if (adv != null) {
                 player.getAdvancements().award(adv, "witnessed_final_breath");
             }
-            ServerPlayNetworking.send(player, new IncursionPackets.AtmospherePayload(1, 0.92f, 20));
-            ServerPlayNetworking.send(player, new IncursionPackets.ComicCaptionPayload(
-                "ISSUE #2: TIME RUNS OUT",
-                "NARRATOR",
-                "A Rift Anchor stands at [" + anchorPos.getX() + ", " + anchorPos.getY() + ", " + anchorPos.getZ() + "]. Sound the Distress Beacon — assemble Earth-Prime.",
-                0x38E8FF,
-                110
-            ));
+            ServerPlayNetworking.send(player, new IncursionPackets.AtmospherePayload(1, 1.0f, 30));
         }
+        // Launch the "UNKNOWN SIGNAL" Comms Call panning UP to the two colliding Cube Earths in the dark sky!
+        CutsceneDirector.startCommsCallCutscene(server, anchorPos);
     }
 
     private static void emitRing(ServerLevel sl, double cx, double cy, double cz, double radius, int count) {
