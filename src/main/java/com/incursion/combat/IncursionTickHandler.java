@@ -46,6 +46,7 @@ public final class IncursionTickHandler {
         RecruitmentDirector.tick(server);
         ClashDirector.tick(server);
         MegawarWaveDirector.tick(server);
+        IncursionHavoc.tick(server);
 
         IncursionWorldState ws = IncursionWorldState.get(server.overworld());
         checkStandbySafety(server, ws);

@@ -175,6 +175,59 @@ public final class VfxBurstManager {
                         drawRing(pose, vc, crackRadius * 1.08f, 1.0f, 255, 255, 255, (int) (alpha * 0.35f));
                     });
                 }
+                case 4 -> {
+                    // Singularity / black-hole vortex (inspired by Cosmic Disasters' gravitational collapse):
+                    // concentric accretion rings + vertical polar ring + white-hot core pulled inward.
+                    final float pull = easeOut(progress);
+                    final float core = scale * (1.0f - 0.62f * pull);
+                    final int cr = Math.min(255, r + 110), cg = Math.min(255, g + 110), cb = Math.min(255, b + 110);
+                    final int spin = (int) (progress * 140.0f);
+                    collector.submitCustomGeometry(poseStack, vfxType(TEX_SHOCKWAVE), (pose, vc) -> {
+                        drawRing(pose, vc, core, 1.0f, r, g, b, alpha);
+                        drawRing(pose, vc, core * 0.72f, 1.0f, cr, cg, cb, (int) (alpha * 0.85f));
+                        drawRing(pose, vc, core * 0.46f, 1.0f, 255, 255, 255, (int) (alpha * 0.7f));
+                        drawVerticalRing(pose, vc, core * 0.92f, yawRad + spin, r, g, b, (int) (alpha * 0.65f));
+                        drawVerticalRing(pose, vc, core * 0.60f, yawRad + spin + 1.2f, cr, cg, cb, (int) (alpha * 0.55f));
+                    });
+                    collector.submitCustomGeometry(poseStack, vfxType(TEX_GLOW), (pose, vc) -> {
+                        drawGlowCross(pose, vc, core * 1.55f, 0.1f, r, g, b, (int) (alpha * 0.55f));
+                        drawGlowCross(pose, vc, core * 0.55f, 0.1f, 255, 250, 255, alpha);
+                    });
+                }
+                case 5 -> {
+                    // Meteor / comet streak (Doomsday-style falling debris): blazing column + white-hot head
+                    // + ground flare ring as it arrives.
+                    final float length = scale * (2.6f + 1.4f * progress);
+                    final float rad = Math.max(0.25f, scale * 0.28f * (1.0f - 0.35f * progress));
+                    final int hr = Math.min(255, r + 70), hg = Math.min(255, g + 70), hb = Math.min(255, b + 70);
+                    collector.submitCustomGeometry(poseStack, vfxType(TEX_PILLAR), (pose, vc) -> {
+                        drawPillar(pose, vc, rad * 1.8f, length, r, g, b, (int) (alpha * 0.7f));
+                        drawPillar(pose, vc, rad * 0.8f, length, hr, hg, hb, alpha);
+                    });
+                    collector.submitCustomGeometry(poseStack, vfxType(TEX_GLOW), (pose, vc) -> {
+                        drawGlowCross(pose, vc, rad * 3.2f, 0.1f, r, g, b, alpha);
+                        drawGlowCross(pose, vc, rad * 1.3f, 0.1f, 255, 250, 235, alpha);
+                    });
+                    if (progress > 0.55f) {
+                        final float ground = scale * (0.8f + 2.4f * (progress - 0.55f) / 0.45f);
+                        final int ga = Math.max(0, (int) (alpha * (1.0f - (progress - 0.55f) / 0.45f) * 0.9f));
+                        collector.submitCustomGeometry(poseStack, vfxType(TEX_SHOCKWAVE), (pose, vc) ->
+                            drawRing(pose, vc, ground, 1.0f, hr, hg, hb, ga)
+                        );
+                    }
+                }
+                case 6 -> {
+                    // Rift lightning arc: jagged vertical bolt with a hot core and ground discharge flare.
+                    final float height = scale * (1.0f + 0.35f * easeOut(Math.min(1.0f, progress * 2.0f)));
+                    final float width = Math.max(0.12f, scale * 0.07f);
+                    final int flickerA = (int) (alpha * (0.7f + 0.3f * Math.sin(progress * 42.0f + yawRad)));
+                    collector.submitCustomGeometry(poseStack, vfxType(TEX_GLOW), (pose, vc) -> {
+                        drawBolt(pose, vc, height, yawRad, width * 2.6f, r, g, b, (int) (flickerA * 0.6f));
+                        drawBolt(pose, vc, height, yawRad, width, 255, 250, 255, Math.max(0, flickerA));
+                        drawGlowCross(pose, vc, scale * 0.55f, 0.08f, r, g, b, Math.max(0, flickerA));
+                        drawRing(pose, vc, scale * (0.4f + 0.6f * progress), 1.0f, r, g, b, Math.max(0, (int) (flickerA * 0.7f)));
+                    });
+                }
                 default -> {
                 }
             }
@@ -318,5 +371,54 @@ public final class VfxBurstManager {
             half, 0.06f, -half, 1f, 0f,
             -half, 0.06f, -half, 0f, 0f,
             0f, 1f, 0f, r, g, b, a);
+    }
+
+    /** Textured ring standing in a vertical plane, rotated around Y by yawRad. */
+    public static void drawVerticalRing(PoseStack.Pose pose, VertexConsumer vc, float radius, float yawRad,
+                                        int r, int g, int b, int a) {
+        float half = radius / 0.80f;
+        float cosY = (float) Math.cos(yawRad);
+        float sinY = (float) Math.sin(yawRad);
+        float ax = half * cosY, az = half * sinY; // along the plane
+        // Quad spans along the yawed X axis and vertically in Y, sitting just above ground.
+        texturedQuad(pose, vc,
+            -ax, 0.07f, -az, 0f, 1f,
+            ax, 0.07f, az, 1f, 1f,
+            ax, 0.07f + half * 2f, az, 1f, 0f,
+            -ax, 0.07f + half * 2f, -az, 0f, 0f,
+            -sinY, 0f, cosY, r, g, b, a);
+    }
+
+    /** Jagged vertical lightning bolt rising from the origin, deterministic per yaw seed. */
+    public static void drawBolt(PoseStack.Pose pose, VertexConsumer vc, float height, float yawRad,
+                                float halfWidth, int r, int g, int b, int a) {
+        float cosY = (float) Math.cos(yawRad);
+        float sinY = (float) Math.sin(yawRad);
+        int segments = 5;
+        float[] lx = new float[segments + 1];
+        float[] ly = new float[segments + 1];
+        for (int i = 0; i <= segments; i++) {
+            float t = i / (float) segments;
+            ly[i] = t * height;
+            lx[i] = (i == 0 || i == segments) ? 0f
+                : (float) (Math.sin(i * 2.7 + yawRad * 3.1) * height * 0.09);
+        }
+        for (int i = 0; i < segments; i++) {
+            float dx = lx[i + 1] - lx[i];
+            float dy = ly[i + 1] - ly[i];
+            float len = Math.max(1e-4f, (float) Math.sqrt(dx * dx + dy * dy));
+            float px = -dy / len * halfWidth;
+            float py = dx / len * halfWidth;
+            float a0x = lx[i] - px, a0y = ly[i] - py;
+            float a1x = lx[i] + px, a1y = ly[i] + py;
+            float b0x = lx[i + 1] - px, b0y = ly[i + 1] - py;
+            float b1x = lx[i + 1] + px, b1y = ly[i + 1] + py;
+            texturedQuad(pose, vc,
+                a0x * cosY, 0.09f + a0y, a0x * sinY, 0f, 1f,
+                a1x * cosY, 0.09f + a1y, a1x * sinY, 1f, 1f,
+                b1x * cosY, 0.09f + b1y, b1x * sinY, 1f, 0f,
+                b0x * cosY, 0.09f + b0y, b0x * sinY, 0f, 0f,
+                -sinY, 0f, cosY, r, g, b, a);
+        }
     }
 }

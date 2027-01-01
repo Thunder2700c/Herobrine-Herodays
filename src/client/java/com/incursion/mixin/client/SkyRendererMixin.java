@@ -17,8 +17,14 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Real 3D sky-dome tinting via SkyRenderState (MC 26.4.1 RenderPearl pipeline).
- * Shifts skyColor, sunrise/sunset crimson ring, eerie daylight stars, and End rift flashes.
+ * v1.5.0 Sky pipeline (MC 26.4.1 RenderPearl).
+ *
+ * - extractRenderState: tints the vanilla sky disc/stars/fog fallback while our sky fades in/out.
+ * - prepare: builds the Incursion sky mesh + procedural atlas BEFORE command submission.
+ * - render (RETURN = every return opcode, so it now runs for BOTH the Overworld and End skybox
+ *   paths; previously TAIL missed the End early-return that made the Convergence Rift a flat
+ *   maroon vanilla End sky): draws our full spherical sky dome, stars, nebulae, rift FX and
+ *   realistic Earth planets with Doomsday's END_SKY POSITION_TEX_COLOR pipeline.
  */
 @Mixin(SkyRenderer.class)
 public abstract class SkyRendererMixin {
@@ -47,8 +53,6 @@ public abstract class SkyRendererMixin {
         }
         float tr, tg, tb, hr, hg, hb, starTarget;
         if (mood == 1) {
-            // Deep-space indigo with a restrained crimson horizon, so the realistic Earth
-            // and the colliding planets read clearly against a dark starfield.
             tr = 0.012f; tg = 0.014f; tb = 0.038f;
             hr = 0.48f; hg = 0.07f; hb = 0.20f;
             starTarget = 1.0f;
@@ -78,12 +82,13 @@ public abstract class SkyRendererMixin {
         state.starBrightness = lerp(state.starBrightness, starTarget, blend);
     }
 
-    /**
-     * Draws the Incursion planets (Earth-Prime orb + colliding Earths) inside the real sky pass,
-     * after vanilla sky disc / sunrise / sun / moon / stars. Uses the vanilla CELESTIAL pipeline so
-     * the planets are never fogged, culled by render distance, or covered by clouds.
-     */
-    @Inject(method = "render", at = @At("TAIL"))
+    @Inject(method = "prepare", at = @At("HEAD"))
+    private void incursion$prepareSky(SkyRenderState state, CallbackInfo ci) {
+        CubePlanetSkyRenderer.prepare(state);
+    }
+
+    /** @At("RETURN") injects before every RETURN opcode (End-skybox return + Overworld return). */
+    @Inject(method = "render", at = @At("RETURN"))
     private void incursion$renderSkyPlanets(
         SkyRenderState state,
         RenderPass pass,
@@ -91,6 +96,11 @@ public abstract class SkyRendererMixin {
         CallbackInfo ci
     ) {
         CubePlanetSkyRenderer.renderSky(pass, state);
+    }
+
+    @Inject(method = "close", at = @At("HEAD"))
+    private void incursion$closeSky(CallbackInfo ci) {
+        CubePlanetSkyRenderer.close();
     }
 
     private static float lerp(float a, float b, float t) {

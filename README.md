@@ -1,4 +1,4 @@
-# Herobrine: Herodays (`v1.4.0`)
+# Herobrine: Herodays (`v1.5.0`)
 
 A four-act *Doomsday / Secret Wars*-inspired multiverse incursion RPG mod for **Minecraft Java Edition `26.4.1`** (**Fabric + Fabric API only** — zero extra library downloads!).
 
@@ -8,9 +8,15 @@ When Herobrine reaches his final heart, he cancels death, fractures the Overworl
 1. Install **Fabric Loader `0.20.1`** for Minecraft Java **`26.4.1`**.
 2. Put **both** of these in `.minecraft/mods/`:
    - **Fabric API `0.170.1+26.4.1`**
-   - **`herobrine-herodays-1.4.0.jar`** *(Fantasy `0.8.5+26.4` is already bundled inside!)*
+   - **`herobrine-herodays-1.5.0.jar`** *(Fantasy `0.8.5+26.4` is already bundled inside!)*
 
 ## Key Features
+- **Milestone 9 (`v1.5.0`) — Full-Sky Planet Rendering, Cataclysm VFX & Doomsday Mechanics:**
+  - **Fixed flat maroon sky (Convergence Rift / End skybox):** replaced the old edge-on single quad that never ran on the End-skybox early return with a dedicated full-sphere `POSITION_TEX_COLOR` sky mesh drawn through the same `RenderPipelines.sky(END_SKY)` pipeline Doomsday uses — covering the entire sky in every dimension for both Overworld and End skyboxes, so the vanilla maroon End sky can never show through again.
+  - **Realistic Earth planets in the sky:** Earth-Prime (`earth_prime_orb.png`), the colliding Earths (`earth_collision_orb.png`), a cyan-tinted Earth-B (Rift/Blood Storm) and a far moon are rendered as curved, camera-facing spherical patches above the horizon (27°–54° elevation, spread across azimuths) with size pulsing, slow spin/bob, coloured halos and bloom.
+  - **Living deep-space skies per mood:** opaque mood-gradient dome (indigo-crimson apocalypse, cyan-violet Rift, blood-storm crimson, golden Victory Dawn), ~430 twinkling stars + Milky Way band, fbm-painted nebula/aurora clouds, drifting embers, a glowing Rift crescent/ring with crackling arcs (Mood 2), blood-storm sky lightning (Mood 3) and explosion flash overlays.
+  - **Upgraded VFX:** new world-space burst kinds — **Singularity / black-hole vortex** (concentric accretion rings + polar rings + white-hot core), **Meteor / comet streak** (blazing column, hot head, ground flare) and **Rift lightning arc** (jagged multi-segment bolts) — alongside the textured shockwaves, slashes, pillars and cracks.
+  - **Doomsday mechanics ported (with permission):** `IncursionHavoc` brings cratering/ground rupture (carved bowls, magma/blackstone/netherrack/obsidian scar floors, lava cores, scorched rims and fires), lifted debris blocks (structural collapse), server-simulated meteor showers with trails/impacts/player knockback/camera shake, visual rift lightning strikes, and **mood-based gravity & fall-damage shifts** (`0.94 / 0.88 / 0.80` weight in Moods 1–3). Terrain damage only applies in the Overworld during active apocalyptic acts; it is visual-only during the prologue/recruiting and inside the Convergence Rift arena.
 - **Milestone 8 (`v1.4.0`) — Realistic Earth Skybox, Textured VFX & Stability Pass:**
   - **Realistic Planet Skybox:** newly rendered Earth-Prime orb, colliding Earths and Earth-B counterpart now draw in the real sky pass (`SkyRendererMixin` + `RenderPipelines.sky`), visible from both Overworld and End with deep-space mood colors, brighter stars and vanilla clouds hidden during Incursion skies.
   - **Textured VFX:** all world-space burst effects (shockwaves, crescent slashes, pillars, glow, cracks) and hero ability projectiles (`RiftBolt`, `RicochetShield`, `HomingMissile`, `ChaosOrb`, `RuneRing`, `OrbitalBeam`) now use generated textured sprites instead of flat shapes.
@@ -57,4 +63,4 @@ When Herobrine reaches his final heart, he cancels death, fractures the Overworl
 ```bash
 ./gradlew build
 ```
-Output jar: `build/libs/herobrine-herodays-1.4.0.jar`.
+Output jar: `build/libs/herobrine-herodays-1.5.0.jar`.

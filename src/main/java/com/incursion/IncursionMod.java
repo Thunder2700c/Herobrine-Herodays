@@ -77,6 +77,7 @@ public class IncursionMod implements ModInitializer {
             com.incursion.combat.ClashDirector.reset();
             com.incursion.combat.MegawarWaveDirector.reset();
             com.incursion.combat.RecruitmentDirector.reset();
+            com.incursion.combat.IncursionHavoc.reset();
             com.incursion.story.WorldEventDirector.clear();
             com.incursion.dimension.ConvergenceDimensionManager.resetHandle();
         });
