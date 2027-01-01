@@ -1,4 +1,4 @@
-# Herobrine: Herodays (`v1.5.0`)
+# Herobrine: Herodays (`v1.5.1`)
 
 A four-act *Doomsday / Secret Wars*-inspired multiverse incursion RPG mod for **Minecraft Java Edition `26.4.1`** (**Fabric + Fabric API only** — zero extra library downloads!).
 
@@ -8,9 +8,11 @@ When Herobrine reaches his final heart, he cancels death, fractures the Overworl
 1. Install **Fabric Loader `0.20.1`** for Minecraft Java **`26.4.1`**.
 2. Put **both** of these in `.minecraft/mods/`:
    - **Fabric API `0.170.1+26.4.1`**
-   - **`herobrine-herodays-1.5.0.jar`** *(Fantasy `0.8.5+26.4` is already bundled inside!)*
+   - **`herobrine-herodays-1.5.1.jar`** *(Fantasy `0.8.5+26.4` is already bundled inside!)*
 
 ## Key Features
+- **Milestone 9.1 (`v1.5.1`) — Android / GLES Sky Compatibility & Fallback:**
+  - Sky sprite atlas is now a pre-baked PNG loaded via the vanilla `TextureManager` (no runtime `createTexture`/`writeToTexture` GPU upload), index buffer fetch moved before pipeline binding to match Doomsday's draw order, and failed sky pipelines now log once, disable themselves and leave the vanilla sky untouched (no more black sky fallback on unsupported translation layers).
 - **Milestone 9 (`v1.5.0`) — Full-Sky Planet Rendering, Cataclysm VFX & Doomsday Mechanics:**
   - **Fixed flat maroon sky (Convergence Rift / End skybox):** replaced the old edge-on single quad that never ran on the End-skybox early return with a dedicated full-sphere `POSITION_TEX_COLOR` sky mesh drawn through the same `RenderPipelines.sky(END_SKY)` pipeline Doomsday uses — covering the entire sky in every dimension for both Overworld and End skyboxes, so the vanilla maroon End sky can never show through again.
   - **Realistic Earth planets in the sky:** Earth-Prime (`earth_prime_orb.png`), the colliding Earths (`earth_collision_orb.png`), a cyan-tinted Earth-B (Rift/Blood Storm) and a far moon are rendered as curved, camera-facing spherical patches above the horizon (27°–54° elevation, spread across azimuths) with size pulsing, slow spin/bob, coloured halos and bloom.
@@ -63,4 +65,4 @@ When Herobrine reaches his final heart, he cancels death, fractures the Overworl
 ```bash
 ./gradlew build
 ```
-Output jar: `build/libs/herobrine-herodays-1.5.0.jar`.
+Output jar: `build/libs/herobrine-herodays-1.5.1.jar`.

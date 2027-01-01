@@ -3,6 +3,13 @@
 All notable changes to **Herobrine: Herodays** are documented here.
 Target: Minecraft Java `26.4.1` · Fabric Loader `0.20.1` · Fabric API `0.170.1+26.4.1` · Java 25.
 
+## [v1.5.1] — 2027-01-01
+
+### Fixed — Black sky on Android / OpenGL-ES translation layers
+- The sky sprite atlas (glow, star, ring, nebula, bolt, crescent, white) is now a **pre-baked PNG resource** (`assets/incursion/textures/environment/incursion_sky_atlas.png`) loaded through the vanilla `TextureManager` instead of being created/uploaded at runtime with `GpuDevice.createTexture` + `CommandEncoder.writeToTexture`. This removes the most translation-layer-sensitive GPU call from the sky renderer and also eliminates the first-frame atlas bake hitch.
+- The shared sequential `QUADS` index buffer is now fetched **before** binding the `END_SKY` pipeline (matching Doomsday's draw order) so index upload can never disturb pipeline state.
+- **Safe fallback on failure:** if the custom sky mesh/pipeline throws on a given renderer, the renderer logs one warning (`Incursion sky prepare/draw failed - falling back to the vanilla sky on this renderer`), disables itself, and **stops darkening the vanilla sky** — so an unsupported renderer now shows the normal vanilla sky instead of a full black sky. Health resets on renderer `close()` / resource reload.
+
 ## [v1.5.0] — 2027-01-01
 
 ### Fixed — Flat Maroon Sky (Convergence Rift / End Skybox)

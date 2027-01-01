@@ -3,7 +3,6 @@ package com.incursion.client.render;
 import com.incursion.IncursionMod;
 import com.incursion.client.IncursionClientState;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.RenderPass;
@@ -11,7 +10,6 @@ import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.renderpearl.api.textures.GpuSampler;
-import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.SkyRenderer;
@@ -52,6 +50,11 @@ public final class CubePlanetSkyRenderer {
         Identifier.fromNamespaceAndPath("incursion", "textures/environment/earth_prime_orb.png");
     private static final Identifier TEX_EARTH_COLLISION =
         Identifier.fromNamespaceAndPath("incursion", "textures/environment/earth_collision_orb.png");
+    /** Pre-baked 512x512 procedural sprite atlas (glow/star/ring/nebula/bolt/crescent/white), loaded through
+     *  the vanilla TextureManager like every other vanilla texture. v1.5.1: previously uploaded at runtime
+     *  via createTexture/writeToTexture, which broke under some Android OpenGL-ES translation layers. */
+    private static final Identifier TEX_ATLAS =
+        Identifier.fromNamespaceAndPath("incursion", "textures/environment/incursion_sky_atlas.png");
 
     private static final float RADIUS = 48.0f;
     private static final int ATLAS_W = 512;
@@ -149,10 +152,8 @@ public final class CubePlanetSkyRenderer {
     private static Mesh primeMesh;
     private static Mesh collisionMesh;
 
-    private static GpuTexture atlasTexture;
     private static GpuTextureView atlasView;
     private static GpuSampler atlasSampler;
-    private static boolean atlasReady = false;
 
     private static GpuTextureView primeView;
     private static GpuSampler primeSampler;
@@ -160,6 +161,10 @@ public final class CubePlanetSkyRenderer {
     private static GpuSampler collisionSampler;
 
     private static volatile boolean frameActive = false;
+    /** Set when the custom sky GPU pipeline throws (e.g. unsupported translation layer); disables our sky
+     *  and its vanilla-sky darkening so the player falls back to the normal vanilla sky instead of black. */
+    private static volatile boolean failed = false;
+    private static boolean failureLogged = false;
     private static volatile float frameTime = 0.0f;
     private static volatile float frameBlend = 0.0f;
     private static volatile int frameMood = 0;
@@ -172,8 +177,26 @@ public final class CubePlanetSkyRenderer {
     // Lifecycle
     // =====================================================================
 
+    /** True while the custom sky renderer is healthy (not disabled by a GPU/pipeline failure). */
+    public static boolean isHealthy() {
+        return !failed;
+    }
+
+    private static void fail(String what, Throwable t) {
+        failed = true;
+        frameActive = false;
+        if (!failureLogged) {
+            failureLogged = true;
+            IncursionMod.LOGGER.warn("Incursion sky {} failed - falling back to the vanilla sky on this renderer", what, t);
+        }
+    }
+
     /** Called from SkyRendererMixin at HEAD of SkyRenderer.prepare(SkyRenderState). */
     public static void prepare(SkyRenderState state) {
+        if (failed) {
+            frameActive = false;
+            return;
+        }
         try {
             frameActive = false;
             float blend = IncursionClientState.getSkyBlend();
@@ -188,7 +211,7 @@ public final class CubePlanetSkyRenderer {
             if (mc.level == null) {
                 return;
             }
-            ensureResources();
+            ensureMeshes();
             if (skyMesh == null) {
                 return;
             }
@@ -203,8 +226,15 @@ public final class CubePlanetSkyRenderer {
             frameMood = mood;
             frameFlash = flash;
 
-            // Grab player-facing orb textures (lazy-loaded by the vanilla TextureManager).
+            // All textures (sky sprite atlas + planet orbs) are loaded through the vanilla TextureManager.
             TextureManager tm = mc.getTextureManager();
+            TextureHandle atlasHandle = tm.getTexture(TEX_ATLAS);
+            atlasView = atlasHandle != null ? atlasHandle.textureView() : null;
+            atlasSampler = atlasHandle != null && atlasHandle.sampler() != null
+                ? atlasHandle.sampler() : RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
+            if (atlasView == null) {
+                return;
+            }
             TextureHandle primeHandle = tm.getTexture(TEX_EARTH_PRIME);
             primeView = primeHandle != null ? primeHandle.textureView() : null;
             primeSampler = primeHandle != null && primeHandle.sampler() != null ? primeHandle.sampler() : atlasSampler;
@@ -220,8 +250,7 @@ public final class CubePlanetSkyRenderer {
             collisionMesh.upload();
             frameActive = skyMesh.lastQuads > 0;
         } catch (Throwable t) {
-            frameActive = false;
-            IncursionMod.LOGGER.warn("Incursion sky prepare failed", t);
+            fail("prepare", t);
         }
     }
 
@@ -231,12 +260,19 @@ public final class CubePlanetSkyRenderer {
             return;
         }
         try {
-            if (skyMesh == null || skyMesh.lastQuads <= 0) {
+            if (skyMesh == null || skyMesh.lastQuads <= 0 || atlasView == null || atlasSampler == null) {
                 return;
             }
             float blend = frameBlend;
             if (blend <= 0.01f) {
                 return;
+            }
+            int maxQuads = skyMesh.lastQuads;
+            if (primeMesh != null) {
+                maxQuads = Math.max(maxQuads, primeMesh.lastQuads);
+            }
+            if (collisionMesh != null) {
+                maxQuads = Math.max(maxQuads, collisionMesh.lastQuads);
             }
             Matrix4f modelView = RenderSystem.getModelViewMatrixCopy();
             GpuBufferSlice transform = RenderSystem.getDynamicUniforms()
@@ -245,27 +281,30 @@ public final class CubePlanetSkyRenderer {
                 RenderPipelines.sky(new RenderPipelines.SkyParameters(SkyRenderer.SkyElement.END_SKY)),
                 pass.activeSubpass()
             );
+            // Fetch the shared sequential QUADS index buffer BEFORE binding our pipeline (same order as
+            // Doomsday's CollisionRenderer.draw) so pipeline state is never disturbed by index upload.
+            RenderSystem.AutoStorageIndexBuffer index = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS);
+            GpuBuffer indexBuffer = index.getBuffer(maxQuads * 6);
             pass.pushDebugGroup(() -> "incursion_sky");
             pass.setPipeline(pipeline);
             RenderSystem.bindDefaultUniforms(pass);
             pass.setUniform("DynamicTransforms", transform);
-            RenderSystem.AutoStorageIndexBuffer index = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS);
 
-            drawMesh(pass, skyMesh, atlasView, atlasSampler, index);
-            if (primeMesh != null && primeMesh.lastQuads > 0 && primeView != null) {
-                drawMesh(pass, primeMesh, primeView, primeSampler, index);
+            drawMesh(pass, skyMesh, atlasView, atlasSampler, indexBuffer, index);
+            if (primeMesh != null && primeMesh.lastQuads > 0 && primeView != null && primeSampler != null) {
+                drawMesh(pass, primeMesh, primeView, primeSampler, indexBuffer, index);
             }
-            if (collisionMesh != null && collisionMesh.lastQuads > 0 && collisionView != null) {
-                drawMesh(pass, collisionMesh, collisionView, collisionSampler, index);
+            if (collisionMesh != null && collisionMesh.lastQuads > 0 && collisionView != null && collisionSampler != null) {
+                drawMesh(pass, collisionMesh, collisionView, collisionSampler, indexBuffer, index);
             }
             pass.popDebugGroup();
         } catch (Throwable t) {
-            IncursionMod.LOGGER.warn("Incursion sky draw failed", t);
+            fail("draw", t);
         }
     }
 
     private static void drawMesh(RenderPass pass, Mesh mesh, GpuTextureView view, GpuSampler sampler,
-                                 RenderSystem.AutoStorageIndexBuffer index) {
+                                 GpuBuffer indexBuffer, RenderSystem.AutoStorageIndexBuffer index) {
         if (mesh.lastQuads <= 0) {
             return;
         }
@@ -274,46 +313,24 @@ public final class CubePlanetSkyRenderer {
             return;
         }
         int indices = mesh.lastQuads * 6;
-        GpuBuffer indexBuffer = index.getBuffer(indices);
         pass.setUniform("Sampler0", view, sampler);
         pass.setVertexBuffer(0, buffer.slice());
         pass.setIndexBuffer(indexBuffer, index.type());
         pass.drawIndexed(indices, 1, 0, 0, 0);
     }
 
-    private static void ensureResources() {
-        if (skyMesh != null && primeMesh != null && collisionMesh != null && atlasReady) {
-            return;
-        }
-        if (skyMesh == null) {
+    private static void ensureMeshes() {
+        if (skyMesh == null || primeMesh == null || collisionMesh == null) {
             skyMesh = new Mesh("incursion sky dome mesh");
             primeMesh = new Mesh("incursion sky prime planet mesh");
             collisionMesh = new Mesh("incursion sky collision planet mesh");
-        }
-        if (!atlasReady) {
-            ByteBuffer pixels = buildAtlasPixels();
-            GpuTexture tex = RenderSystem.getDevice().createTexture(
-                "Incursion | sky atlas",
-                5,
-                GpuFormat.RGBA8_UNORM,
-                ATLAS_W,
-                ATLAS_H,
-                1,
-                1
-            );
-            GpuTextureView view = RenderSystem.getDevice().createTextureView(tex);
-            RenderSystem.getDevice().createCommandEncoder().writeToTexture(
-                tex, pixels, 0, 0, 0, 0, ATLAS_W, ATLAS_H
-            );
-            atlasTexture = tex;
-            atlasView = view;
-            atlasSampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
-            atlasReady = true;
         }
     }
 
     public static void close() {
         frameActive = false;
+        failed = false;
+        failureLogged = false;
         for (Mesh m : new Mesh[]{skyMesh, primeMesh, collisionMesh}) {
             if (m != null) {
                 m.close();
@@ -322,23 +339,13 @@ public final class CubePlanetSkyRenderer {
         skyMesh = null;
         primeMesh = null;
         collisionMesh = null;
-        if (atlasView != null) {
-            try {
-                atlasView.close();
-            } catch (Throwable ignored) {
-            }
-            atlasView = null;
-        }
-        if (atlasTexture != null) {
-            try {
-                atlasTexture.close();
-            } catch (Throwable ignored) {
-            }
-            atlasTexture = null;
-        }
-        atlasReady = false;
+        // atlasView is owned by the vanilla TextureManager - never close it here.
+        atlasView = null;
+        atlasSampler = null;
         primeView = null;
+        primeSampler = null;
         collisionView = null;
+        collisionSampler = null;
     }
 
     // =====================================================================

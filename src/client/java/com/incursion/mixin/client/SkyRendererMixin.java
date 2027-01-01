@@ -40,6 +40,11 @@ public abstract class SkyRendererMixin {
         if (blend <= 0.01f) {
             return;
         }
+        // If the custom sky GPU pipeline failed on this renderer, leave the vanilla sky untouched so the
+        // player sees the normal sky instead of a near-black tinted sky.
+        if (!CubePlanetSkyRenderer.isHealthy()) {
+            return;
+        }
         int mood = IncursionClientState.renderSkyMood;
         if (state.skybox == DimensionType.Skybox.END) {
             if (mood == 2 || mood == 3 || IncursionClientState.flashTicks > 0) {
